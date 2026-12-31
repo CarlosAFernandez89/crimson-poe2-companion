@@ -3,6 +3,12 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.8.2
+
+- Settings: the key that ticks the next step moved to **General**, under Hotkeys. The leveling guide
+  and the Ritual checklist share it.
+- Clearer names for the checklist settings on the **Ritual** tab.
+
 ## 0.8.0
 
 The price check can now search for everything the trade site can.
