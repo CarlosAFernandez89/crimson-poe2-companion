@@ -337,8 +337,12 @@ def _worth(slot: str, row: Filter, lessons: Lessons | None) -> float:
 
 def least_wanted(item: Item, rows: list[Filter], lessons: Lessons | None = None) -> list[Filter]:
     """The ticked mods, starting with the one a search can best do without."""
-    ticked = [rows[index] for index in _candidates(item, rows) if rows[index].enabled]
-    return sorted(ticked, key=lambda row: _worth(_slot(item), row, lessons))
+    candidates = _candidates(item, rows)
+    ticked = [
+        row for index, row in enumerate(rows)
+        if row.enabled and (index in candidates or row.fracture == "good")
+    ]  # fmt: skip
+    return sorted(ticked, key=lambda row: (row.fracture == "good", _worth(_slot(item), row, lessons)))
 
 
 def suggest(item: Item, rows: list[Filter], lessons: Lessons | None = None) -> list[Suggestion]:
@@ -347,6 +351,8 @@ def suggest(item: Item, rows: list[Filter], lessons: Lessons | None = None) -> l
         return []
     slot = _slot(item)
     candidates = _candidates(item, rows)
+    # A poor fractured mod only gets in the way, unless there's nothing else.
+    candidates = [i for i in candidates if rows[i].fracture != "poor"] or candidates
     if not candidates:
         return []
 
@@ -439,7 +445,7 @@ def apply(item: Item, rows: list[Filter], suggestion: Suggestion) -> None:
             if name in _DEFENCES and item.category in ARMOUR:
                 row.enabled = _DEFENCES[name] in used
         elif row.ref and not row.fixed:
-            row.enabled = index in picks
+            row.enabled = index in picks or row.fracture == "good"
 
 
 def picked_refs(rows: list[Filter]) -> set[str]:

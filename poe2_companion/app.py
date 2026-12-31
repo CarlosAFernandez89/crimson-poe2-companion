@@ -91,6 +91,7 @@ from .trade import (
     can_search_magic,
     is_bulk,
     search_url,
+    without_fractured,
 )
 from .widgets import button, css, label, px, set_scale
 from .update_view import UpdateNotice
@@ -113,6 +114,7 @@ TRADE_WIDTH = 760  # the right side, when the game is wide enough
 CHANNEL = "crimson-poe2-companion"  # how a new copy reaches a running one
 CURRENCY_WIDTH = 600
 ADDING = {"prefix": "Add prefix", "suffix": "Add suffix"}
+MOD_TYPES = {"": "Any type", "fractured": "Fractured", "crafted": "Crafted", "desecrated": "Desecrated"}
 ITEM_SECTIONS = {
     "base": "Base", "enchant": "Runes and enchants", "implicit": "Implicit",
     "prefix": "Prefixes", "suffix": "Suffixes", "other": "Mods",
@@ -142,6 +144,12 @@ QListWidget::item:hover { background: #2a1c1f; }
 QListWidget::item:selected { background: #7d1023; color: #fff5f2; }
 QPushButton[role="link"] { border: none; padding: 0; color: #d9ccc5; text-decoration: underline; }
 QPushButton[role="link"]:hover { background: transparent; color: #ffffff; }
+QPushButton[role="type"] { border: none; padding: 0; color: #a5968f; font-size: 14px; }
+QPushButton[role="type"]:hover { background: transparent; color: #ffffff; }
+QPushButton[role="type"][chosen="true"] { color: #e0cb90; font-weight: 700; }
+QMenu { background: #1f1618; border: 1px solid #5b4147; }
+QMenu::item { padding: 5px 18px; }
+QMenu::item:selected { background: #7d1023; color: #fff5f2; }
 QPushButton[role="tab"] { border: none; border-bottom: 2px solid transparent; padding: 0 0 3px 0;
     color: #a5968f; font-weight: 700; }
 QPushButton[role="tab"]:hover { background: transparent; color: #efe6df; }
@@ -265,8 +273,42 @@ class ValueBox(QLineEdit):
         event.accept()
 
 
+class TypeButton(QPushButton):
+    """Says which type of the mod is searched, and opens the others."""
+
+    def __init__(self, row: Filter, changed):
+        super().__init__()
+        self.row, self.changed = row, changed
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setProperty("role", "type")
+        self.setToolTip("Any type finds this mod however it got on the item")
+        self.clicked.connect(self._open)
+        self._show()
+
+    def _show(self) -> None:
+        name = MOD_TYPES[self.row.type]
+        self.setText(f"{name} \u25be")
+        self.setAccessibleName(f"Type of {self.row.label}: {name}")
+        self.setProperty("chosen", bool(self.row.type))
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def _open(self) -> None:
+        self.menu = QMenu(self)
+        for kind, name in MOD_TYPES.items():
+            if not kind or kind in self.row.types:
+                self.menu.addAction(name, lambda kind=kind: self.choose(kind))
+        self.menu.popup(self.mapToGlobal(QPoint(0, self.height())))
+
+    def choose(self, kind: str) -> None:
+        if kind != self.row.type:
+            self.row.type = kind
+            self._show()
+            self.changed()
+
+
 class FilterRow:
-    """Checkbox, tier and limit for one mod."""
+    """Checkbox, tier, type and limit for one mod."""
 
     def __init__(self, grid: QGridLayout, line: int, row: Filter, counted: bool, changed, remove):
         self.row = row
@@ -277,11 +319,27 @@ class FilterRow:
         self.text = label(row.label + (" (counted in base)" if counted else ""))
         self.text.mousePressEvent = lambda _event: self.check.toggle()
         grid.addWidget(self.check, line, 0)
-        grid.addWidget(self.text, line, 1)
+        self.type = None
+        if row.types:
+            self.type = TypeButton(row, lambda: (self.check.setChecked(True), self._color(), changed()))
+            words = QWidget()
+            words.setObjectName("plain")
+            under = QGridLayout(words)
+            under.setContentsMargins(0, 0, 0, px(3))
+            under.setHorizontalSpacing(px(8))
+            under.setVerticalSpacing(0)
+            under.setColumnStretch(1, 1)
+            under.addWidget(self.text, 0, 0, 1, 2)
+            if row.tier:
+                under.addWidget(label(f"T{row.tier}", "small", wrap=False), 1, 0)
+            under.addWidget(self.type, 1, 1, Qt.AlignmentFlag.AlignLeft)
+            grid.addWidget(words, line, 1)
+        else:
+            grid.addWidget(self.text, line, 1)
         self.low = self.high = None
         # Show the limit that matters: the maximum when lower is better.
         use_maximum = row.minimum is None and (row.maximum is not None or row.better < 0)
-        note = [f"T{row.tier}"] if row.tier else []
+        note = [f"T{row.tier}"] if row.tier and not row.types else []
         if use_maximum:
             note.append("max")
         if row.added:
@@ -313,7 +371,7 @@ class FilterRow:
             color = "#a5968f"
         elif self.row.section == "base":
             color = "#efe6df"
-        elif "fractured" in self.row.tag:
+        elif self.row.type == "fractured":
             color = "#e0cb90"
         else:
             color = "#b9b6ff"  # the game's own mod color, a little lighter
@@ -345,6 +403,22 @@ class ModPicker(QFrame):
         self.box.returnPressed.connect(self._pick)
         self.box.installEventFilter(self)
         layout.addWidget(self.box)
+        self.type = ""
+        self.types: dict[str, QPushButton] = {}
+        offered = {kind for row in rows for kind in row.types}
+        if offered:
+            line = QHBoxLayout()
+            line.setSpacing(px(6))
+            for kind, name in MOD_TYPES.items():
+                if not kind or kind in offered:
+                    choice = button(name, lambda kind=kind: self.choose_type(kind), "choice")
+                    choice.setCheckable(True)
+                    choice.setChecked(not kind)
+                    choice.setStyleSheet(f"padding: {px(3)}px {px(9)}px;")
+                    self.types[kind] = choice
+                    line.addWidget(choice)
+            line.addStretch(1)
+            layout.addLayout(line)
         self.list = QListWidget()
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -362,7 +436,7 @@ class ModPicker(QFrame):
     def open(self, corner: QPoint, area: QRect) -> None:
         """Below that corner, inside the game."""
         width = px(460)
-        height = min(px(480), px(72) + self.list.count() * px(27))
+        height = min(px(480), px(110 if self.types else 72) + self.list.count() * px(27))
         self.setFixedSize(width, max(height, px(120)))
         left = max(area.left(), min(corner.x() - width, area.right() - width))
         top = max(area.top(), min(corner.y() + px(4), area.bottom() - self.height()))
@@ -370,12 +444,20 @@ class ModPicker(QFrame):
         self.show()
         self.box.setFocus()
 
+    def choose_type(self, kind: str) -> None:
+        """Only list the mods that exist as this type."""
+        self.type = kind
+        for name, choice in self.types.items():
+            choice.setChecked(name == kind)
+        self._narrow(self.box.text())
+
     def _narrow(self, text: str) -> None:
         words = text.lower().split()
         shortest = None  # the plainest match, so Enter picks that one
         for index in range(self.list.count()):
             entry = self.list.item(index)
             fits = all(word in entry.text().lower() for word in words)
+            fits = fits and (not self.type or self.type in entry.data(Qt.ItemDataRole.UserRole).types)
             entry.setHidden(not fits)
             if fits and (shortest is None or words and len(entry.text()) < len(shortest.text())):
                 shortest = entry
@@ -385,6 +467,7 @@ class ModPicker(QFrame):
         entry = self.list.currentItem()
         if entry is not None and not entry.isHidden():
             row = entry.data(Qt.ItemDataRole.UserRole)
+            row.type = self.type
             self.close()
             self.picked(row)
 
@@ -781,7 +864,8 @@ class Overlay(GamePanel):
         return add
 
     def pick_mod(self, side: str, below: QWidget) -> None:
-        self.picker = ModPicker(can_add(self.item, self.filters, side), self.add_mod)
+        rows = can_add(self.item, self.filters, side)
+        self.picker = ModPicker(without_fractured(rows) if self.craft else rows, self.add_mod)
         self.picker.open(below.mapToGlobal(QPoint(below.width(), below.height())), self._game_area())
 
     def add_mod(self, row: Filter) -> None:
@@ -890,6 +974,13 @@ class Overlay(GamePanel):
             self.trade.steps.addWidget(
                 button(f"Accept rolls up to {slack}% lower", lambda: self.lower_rolls(slack), "step")
             )
+        for row in [row for row in ticked if row.type][:2]:
+            self.trade.steps.addWidget(
+                button(
+                    f"Accept any type of {row.label}, not only {row.type}",
+                    lambda row=row: self.any_type(row), "step",
+                )
+            )  # fmt: skip
         if len(ticked) > 1 or self.craft:
             for row in wanted[:2]:
                 self.trade.steps.addWidget(
@@ -905,6 +996,11 @@ class Overlay(GamePanel):
         for row in self._rolled(self.filters):
             if row.enabled:
                 accept_lower(row, percent)
+        self._fill_rows()
+        self.search()
+
+    def any_type(self, row: Filter) -> None:
+        row.type = ""
         self._fill_rows()
         self.search()
 

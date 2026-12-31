@@ -85,6 +85,10 @@ TWO_SOCKETS = {
 _RARELY_MATTERS = ("Light Radius", "Attribute Requirements", "Accuracy Rating")
 
 
+def rarely_matters(ref: str) -> bool:
+    return any(word in ref for word in _RARELY_MATTERS)
+
+
 class CannotSearch(ValueError):
     """There is nothing useful to search for on this item."""
 
@@ -111,11 +115,17 @@ class Filter:
     section: str = "base"  # where it goes in the list
     better: int = 1  # -1: lower is better
     added: str = ""  # for a mod the item doesn't have: the best tier it can roll
+    types: dict[str, list[str]] = field(default_factory=dict)  # trade ids for one type only
+    type: str = ""  # one of those, or empty for any type
+    fracture: str = ""  # "good" or "poor", for the item's own fractured mod
 
     @property
     def has_range(self) -> bool:
         return self.value is not None
 
+    @property
+    def searched_ids(self) -> list[str]:
+        return self.types.get(self.type, self.trade_ids)
 
 @dataclass
 class SearchOptions:
@@ -150,7 +160,8 @@ def _merge(mods: list[Mod]) -> list[Mod]:
     """Add up mods the trade site counts as one, such as two life rolls."""
     merged: dict[tuple, Mod] = {}
     for mod in mods:
-        group = "explicit" if mod.kind in _SAME_AS_EXPLICIT else mod.kind
+        # A fractured mod is searched by itself, so its number has to stay its own.
+        group = "explicit" if mod.kind in _SAME_AS_EXPLICIT - {"fractured"} else mod.kind
         key = (tuple(mod.trade_ids), group, mod.option)
         seen = merged.get(key)
         if seen is None:
@@ -229,7 +240,7 @@ def _starts_enabled(item: Item, mod: Mod) -> bool:
         return False
     if mod.local and item.category in WEAPONS | ARMOUR:
         return False  # already part of the DPS or defence numbers
-    if any(word in mod.ref for word in _RARELY_MATTERS):
+    if rarely_matters(mod.ref):
         return False
     if item.category == "TowerAugment":
         return not _SHARED_TABLET_MOD.search(mod.ref)  # keep the mechanic's own mods
@@ -253,6 +264,10 @@ def _item_order(row: Filter) -> int:
     return SECTIONS.index(row.section)
 
 
+def _with_option(ids: list[str], option: int | None) -> list[str]:
+    return [i if option is None else f"{i}|{option}" for i in ids]
+
+
 def build_filters(item: Item, percent: float = 10) -> list[Filter]:
     rows = _item_numbers(item, percent)
     mods = _merge(item.mods)
@@ -272,11 +287,16 @@ def build_filters(item: Item, percent: float = 10) -> list[Filter]:
         )
 
     for mod in mods:
+        types = {}
+        if item.rarity in ("Magic", "Rare"):
+            types = {kind: _with_option(ids, mod.option) for kind, ids in mod.types.items()}
         row = Filter(
             label=mod.text.replace("\n", " "),
             tag=f"{mod.kind} T{mod.tier}" if mod.tier else mod.kind,
             enabled=_starts_enabled(item, mod) and not (use_total and mod in resistances),
-            trade_ids=[f"{i}|{mod.option}" if mod.option is not None else i for i in mod.trade_ids],
+            trade_ids=_with_option(mod.trade_ids, mod.option),
+            types=types,
+            type=mod.kind if mod.kind == "fractured" and mod.kind in types else "",
             sign=mod.sign,
             decimal=mod.decimal,
             ref=mod.ref,
@@ -294,6 +314,10 @@ def build_filters(item: Item, percent: float = 10) -> list[Filter]:
                 row.minimum = limit
             else:
                 row.maximum = limit
+        if row.type and row.tier and item.category not in ("Map", "TowerAugment"):
+            # A good one sets the price, whoever it's for, even when it's also in a total or the DPS.
+            row.enabled = row.tier <= 2 and not rarely_matters(row.ref)
+            row.fracture = "good" if row.enabled else "poor"
         rows.append(row)
 
     if item.uses is not None:
@@ -358,6 +382,15 @@ def build_base_filters(item: Item) -> list[Filter]:
     return rows
 
 
+def without_fractured(rows: list[Filter]) -> list[Filter]:
+    """Only rares have fractured mods, so there's nothing to find among the blue ones."""
+    for row in rows:
+        row.types.pop("fractured", None)
+        if row.type == "fractured":
+            row.type = ""
+    return rows
+
+
 def can_search_magic(item: Item) -> bool:
     return can_search_base(item) and item.rarity == "Magic" and not item.unidentified
 
@@ -369,7 +402,8 @@ def build_magic_filters(item: Item, percent: float = 10) -> list[Filter]:
     for row in mods:
         # Local mods count here, because there's no DPS or defence number beside them.
         good = row.tier is None or row.tier <= 2
-        row.enabled = good and not any(word in row.ref for word in _RARELY_MATTERS)
+        row.enabled = good and not rarely_matters(row.ref)
+    without_fractured(mods)
     return build_base_filters(item) + sorted(mods, key=_item_order)
 
 
@@ -402,7 +436,7 @@ def can_add(item: Item, rows: list[Filter], side: str) -> list[Filter]:
                 label=re.sub(r"\d+(\.\d+)?(\([^)]*\))?", "#", text).replace("\n", " "),
                 tag="desecrated" if kind == "d" else "explicit", enabled=True, value=mod.value,
                 trade_ids=mod.trade_ids, sign=mod.sign, decimal=mod.decimal, ref=mod.ref,
-                fixed=True, section=side, better=mod.better, added=best or "any",
+                fixed=True, section=side, better=mod.better, added=best or "any", types=mod.types,
             )  # fmt: skip
         )
     return sorted(found, key=lambda row: re.sub(r"[^a-z]", "", row.label.lower()))
@@ -463,7 +497,7 @@ def build_query(item: Item, rows: list[Filter], options: SearchOptions) -> dict:
             if bounds:
                 put(*row.prop, bounds)
             continue
-        entries = [{"id": i, "value": bounds} if bounds else {"id": i} for i in row.trade_ids]
+        entries = [{"id": i, "value": bounds} if bounds else {"id": i} for i in row.searched_ids]
         if len(entries) == 1:
             every += entries
         else:

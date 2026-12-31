@@ -63,6 +63,29 @@ Adds 5(1-5) to 82(62-89) Lightning Damage
 """
 
 
+FRACTURED = """Item Class: Amulets
+Rarity: Rare
+Fate Rosary
+Stellar Amulet
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
++7(5-7) to all Attributes (implicit)
+--------
+{ Fractured Prefix Modifier "Countess'" (Tier: 1) }
++50(47-50) to Spirit (fractured)
+{ Prefix Modifier "A" (Tier: 1) }
+48(45-50)% increased Evasion Rating
+{ Prefix Modifier "B" (Tier: 4) }
+32(30-32)% increased maximum Energy Shield
+{ Suffix Modifier "C" (Tier: 2) }
++37(36-40)% to Cold Resistance
+--------
+Fractured Item
+"""
+
+
 class FakeTrade(QWidget):
     found, empty, sign_in = Signal(), Signal(), Signal()
 
@@ -86,7 +109,7 @@ class FakeTrade(QWidget):
         pass
 
 
-class BaseItemSwitchTests(unittest.TestCase):
+class OverlayTestCase(unittest.TestCase):
     def setUp(self):
         self.learned = []
         lessons = companion.smart.Lessons(None, "L")
@@ -112,9 +135,64 @@ class BaseItemSwitchTests(unittest.TestCase):
     def visible(self, part):
         return part.isVisibleTo(self.overlay)
 
+    def ids(self, query):
+        return {entry["id"] for group in query["stats"] for entry in group["filters"]}
+
+    def row(self, label):
+        return next(row for row in self.overlay.rows if row.row.label == label)
+
     def rarity(self, query):
         return query["filters"]["type_filters"]["filters"]["rarity"]["option"]
 
+
+class ModTypeTests(OverlayTestCase):
+    SPIRIT = "stat_3981240776"
+
+    def test_a_fractured_mod_is_searched_as_fractured(self):
+        searches = self.show(FRACTURED)
+        self.assertIn(f"fractured.{self.SPIRIT}", self.ids(searches[0]))
+        self.assertNotIn(f"explicit.{self.SPIRIT}", self.ids(searches[0]))
+
+    def test_it_stays_ticked_for_every_buyer(self):
+        searches = self.show(FRACTURED)
+        self.assertGreater(len(self.overlay.suggestions), 1)
+        for index in range(len(self.overlay.suggestions)):
+            self.overlay.change_buyer(index)
+            self.assertIn(f"fractured.{self.SPIRIT}", self.ids(searches[-1]))
+
+    def test_changing_the_type(self):
+        searches = self.show(FRACTURED)
+        self.row("+50 to Spirit").type.choose("")
+        self.assertEqual(len(searches), 1)  # waits for Search again
+        self.overlay.search_again()
+        self.assertIn(f"explicit.{self.SPIRIT}", self.ids(searches[-1]))
+
+    def test_adding_a_fractured_mod(self):
+        searches = self.show(FRACTURED)
+        self.overlay.pick_mod("suffix", self.overlay)
+        picker = self.overlay.picker
+        picker.choose_type("fractured")
+        picker.box.setText("level of all melee")
+        picker._pick()
+        self.overlay.search_again()
+        self.assertIn("fractured.stat_9187492", self.ids(searches[-1]))
+
+    def test_blue_items_have_no_fractured_mods(self):
+        self.show(BLUE)
+        self.assertFalse(any("fractured" in row.row.types for row in self.overlay.rows))
+        self.overlay.pick_mod("prefix", self.overlay)
+        self.assertNotIn("fractured", self.overlay.picker.types)
+        self.overlay.picker.close()
+
+    def test_nobody_sells_it_fractured(self):
+        searches = self.show(FRACTURED)
+        self.overlay._offer_steps()
+        steps = {step.text(): step for step in self.overlay.trade.findChildren(QPushButton)}
+        steps["Accept any type of +50 to Spirit, not only fractured"].click()
+        self.assertIn(f"explicit.{self.SPIRIT}", self.ids(searches[-1]))
+
+
+class BaseItemSwitchTests(OverlayTestCase):
     def test_white_gear_opens_as_a_base(self):
         searches = self.show(WHITE)
         self.assertTrue(self.overlay.base_item.isChecked())

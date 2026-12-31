@@ -37,6 +37,9 @@ the program without an installer. Copies made this way don't update themselves.
 5. To look for something your item doesn't have, choose **Add prefix** or **Add suffix**.
    The list holds what that base can have, with the best tier. Type to search it. An empty
    box means any roll, and the cross removes the mod again.
+   The small word under a prefix or suffix is its type: any, **fractured**, **crafted** or
+   **desecrated**. Click it to change it, or pick the type at the top of the list when you add a
+   mod. A fractured mod on your item is searched as fractured, and ticked if it's tier 1 or 2.
 6. For a white item to craft on, tick **Base item**. It ignores the mods and searches white
    items with the same name by item level, quality and rune sockets. White gear opens with it
    on. Item level stops at 82, or 81 for wands and staves, because higher adds nothing. Quality

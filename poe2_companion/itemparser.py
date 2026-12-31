@@ -67,6 +67,7 @@ class Mod:
     local: bool = False  # already counted in the weapon or armour numbers
     tier: int | None = None
     affix: str | None = None  # prefix / suffix
+    types: dict[str, list[str]] = field(default_factory=dict)  # trade ids for one type only
 
 
 @dataclass
@@ -241,13 +242,28 @@ def _resolve(entry: dict, text: str, kind: str, item: Item) -> tuple[dict, list[
     return None
 
 
+MOD_TYPES = ("fractured", "crafted", "desecrated")
+
+
+def _type_ids(entry: dict, template: str, item: Item, ids: list[str]) -> dict[str, list[str]]:
+    """The same mod, but only as fractured and so on, where the trade site has that."""
+    same = {i.partition(".")[2] for i in ids}
+    found = {}
+    for kind in MOD_TYPES:
+        resolved = _resolve(entry, template, kind, item)
+        # Another stat can share the wording, such as a local one.
+        if resolved and resolved[1] != ids and {i.partition(".")[2] for i in resolved[1]} <= same:
+            found[kind] = resolved[1]
+    return found
+
+
 def match_mod(text: str, kind: str, item: Item, increase: float = 0) -> Mod | None:
     unscalable = text.endswith(UNSCALABLE)
     if unscalable:
         text = text[: -len(UNSCALABLE)]
     # The trade site's "explicit" filters also cover fractured, desecrated and
     # crafted mods, so prefer them and fall back to the special kind.
-    kinds = ["explicit", kind] if kind in ("fractured", "desecrated", "crafted") else [kind]
+    kinds = ["explicit", kind] if kind in MOD_TYPES else [kind]
 
     for template, rolls in _candidates(text):
         entry = game_data().stats.get(template)
@@ -270,6 +286,7 @@ def match_mod(text: str, kind: str, item: Item, increase: float = 0) -> Mod | No
             better=stat.get("better", 1) * (-1 if matcher.get("negate") else 1),
             decimal=bool(stat.get("dp")) or any(roll.decimal for roll in rolls),
             local=str(stat.get("id", "")).startswith("local_"),
+            types=_type_ids(entry, template, item, ids) if kind in ("explicit", *MOD_TYPES) else {},
         )
         if stat["trade"].get("option"):
             mod.option = matcher.get("value")

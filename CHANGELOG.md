@@ -3,6 +3,13 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.7.6
+
+- Price check: a **fractured** mod is now searched as fractured, so the listings are the ones it
+  really competes with. A tier 1 or 2 one is always ticked.
+- Each prefix and suffix has a type under it: any, fractured, crafted or desecrated. **Add prefix**
+  and **Add suffix** have the same choice at the top.
+
 ## 0.7.5
 
 - Price check: a **Magic item** switch finds blue items with the same base and the same one or
