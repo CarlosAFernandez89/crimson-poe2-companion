@@ -1,0 +1,135 @@
+"""The price check window with a stand-in for the trade site."""
+
+import json
+import os
+import sys
+import unittest
+import urllib.parse
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from PySide6.QtCore import Signal  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget  # noqa: E402
+
+from poe2_companion import app as companion  # noqa: E402
+from poe2_companion.itemparser import parse_item  # noqa: E402
+from poe2_companion.settings import Settings  # noqa: E402
+
+app = QApplication.instance() or QApplication([])
+
+WHITE = """Item Class: Bows
+Rarity: Normal
+Exceptional Rider Bow
+--------
+Quality: +27% (augmented)
+--------
+Sockets: S S S
+--------
+Item Level: 84
+"""
+RARE = """Item Class: Rings
+Rarity: Rare
+Rune Loop
+Prismatic Ring
+--------
+Item Level: 79
+--------
++8% to all Elemental Resistances (implicit)
+--------
++100 to maximum Life
++30% to Fire Resistance
++15% to Cold Resistance
+"""
+
+
+class FakeTrade(QWidget):
+    found, empty, sign_in = Signal(), Signal(), Signal()
+
+    def __init__(self, _browser):
+        super().__init__()
+        self.page, self.status, self.url = None, QLabel(), ""
+        self.steps = QVBoxLayout(self)
+        self.searches = []
+
+    def search(self, url):
+        query = json.loads(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["q"][0])["query"]
+        self.searches.append(query)
+
+    def fit(self, _width):
+        pass
+
+    def stop(self):
+        pass
+
+    def show_instead(self, _title, _text):
+        pass
+
+
+class BaseItemSwitchTests(unittest.TestCase):
+    def setUp(self):
+        self.learned = []
+        lessons = companion.smart.Lessons(None, "L")
+        lessons.learn_ticks = lambda *ticks: self.learned.append(ticks)
+        with mock.patch.object(companion, "TradePane", FakeTrade):
+            self.overlay = companion.Overlay(Settings(), lessons, None, None, SimpleNamespace())
+        self.addCleanup(self.overlay.deleteLater)
+
+    def show(self, text):
+        self.overlay.show_item(parse_item(text))
+        return self.overlay.trade.searches
+
+    def labels(self):
+        return [row.row.label for row in self.overlay.rows]
+
+    def visible(self, part):
+        return part.isVisibleTo(self.overlay)
+
+    def rarity(self, query):
+        return query["filters"]["type_filters"]["filters"]["rarity"]["option"]
+
+    def test_white_gear_opens_as_a_base(self):
+        searches = self.show(WHITE)
+        self.assertTrue(self.overlay.base_item.isChecked())
+        self.assertEqual(self.labels(), ["Item level", "Quality", "Rune sockets"])
+        self.assertEqual(len(searches), 1)
+        self.assertEqual(self.rarity(searches[0]), "normal")
+
+    def test_switching_a_rare_there_and_back(self):
+        searches = self.show(RARE)
+        self.assertFalse(self.overlay.base_item.isChecked())
+        self.assertTrue(self.visible(self.overlay.buyer))
+        before = self.labels()
+
+        self.overlay.base_item.click()
+        self.assertEqual(self.labels(), ["Item level"])
+        self.assertFalse(self.visible(self.overlay.buyer))
+        self.assertFalse(self.visible(self.overlay.exact_base))
+        self.assertEqual((searches[-1]["type"], self.rarity(searches[-1])), ("Prismatic Ring", "normal"))
+        self.overlay.search_again()
+        self.assertEqual(self.learned, [])  # says nothing about which mods matter
+
+        self.overlay.base_item.click()
+        self.assertEqual(self.labels(), before)
+        self.assertTrue(self.visible(self.overlay.buyer))
+        self.assertEqual(searches[-1], searches[0])
+
+    def test_the_next_item_starts_over(self):
+        self.show(RARE)
+        self.overlay.base_item.click()
+        searches = self.show(RARE)
+        self.assertFalse(self.overlay.base_item.isChecked())
+        self.assertEqual(searches[-1], searches[0])
+
+    def test_nobody_sells_it(self):
+        self.show(WHITE)
+        self.overlay._offer_steps()
+        steps = [step.text() for step in self.overlay.trade.findChildren(QPushButton)]
+        self.assertEqual(steps, ["Leave out Rune sockets", "Leave out Quality"])
+
+
+if __name__ == "__main__":
+    unittest.main()

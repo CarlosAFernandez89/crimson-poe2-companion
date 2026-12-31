@@ -73,6 +73,15 @@ _SHARED_TABLET_MOD = re.compile(
     r"|azmeri|additional essence|summoning circle|waystones|strongbox|shrine",
     re.I,
 )
+# For crafting, no mod needs a higher item level, and more quality or sockets
+# than this can't be added to a base. Same limits as Exiled Exchange 2.
+BASE_LEVEL = 82
+BASE_LEVELS = {"Wand": 81, "Staff": 81}
+BASE_QUALITY = 20
+TWO_SOCKETS = {
+    "Body Armour", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword", "Crossbow", "Bow",
+    "Warstaff", "Staff", "Talisman", "TrapTool",
+}  # fmt: skip
 _RARELY_MATTERS = ("Light Radius", "Attribute Requirements", "Accuracy Rating")
 
 
@@ -113,6 +122,7 @@ class SearchOptions:
     league: str
     listing: str = "securable"
     exact_base: bool = False
+    base_item: bool = False  # a white one to craft on, whatever this one has become
 
 
 def _loosen(value: float, better: int, percent: float, decimal: bool) -> float:
@@ -319,6 +329,35 @@ def build_filters(item: Item, percent: float = 10) -> list[Filter]:
     return rows
 
 
+def can_search_base(item: Item) -> bool:
+    """Whether a white one of this base is something to craft on in its place."""
+    return (
+        item.known
+        and item.rarity in ("Normal", "Magic", "Rare")
+        and item.category in CATEGORY_IDS
+        and not item.flags & {"corrupted", "mirrored", "sanctified"}
+    )
+
+
+def build_base_filters(item: Item) -> list[Filter]:
+    """What sets the price of a white base: item level, and unusual quality or sockets."""
+    rows = []
+
+    def add(label: str, value: int, least: int, enabled: bool, prop: tuple[str, str]) -> None:
+        rows.append(Filter(label=label, tag="item", enabled=enabled, value=value, minimum=least, prop=prop))
+
+    if item.item_level:
+        most = BASE_LEVELS.get(item.category, BASE_LEVEL)
+        add("Item level", item.item_level, min(item.item_level, most), True, ("type_filters", "ilvl"))
+    if item.category in WEAPONS | ARMOUR:
+        if item.quality:
+            add("Quality", item.quality, item.quality, item.quality > BASE_QUALITY, ("type_filters", "quality"))
+        if item.sockets:
+            usual = 2 if item.category in TWO_SOCKETS else 1
+            add("Rune sockets", item.sockets, item.sockets, item.sockets > usual, ("equipment_filters", "rune_sockets"))
+    return rows
+
+
 @lru_cache(maxsize=1)
 def _rolls() -> dict:
     return json.loads((DATA_DIR / "rolls.json").read_text("utf-8"))
@@ -384,15 +423,15 @@ def build_query(item: Item, rows: list[Filter], options: SearchOptions) -> dict:
         else:
             query["name"] = item.name
         query["type"] = item.base
-    elif can_search_category(item) and not options.exact_base:
+    elif can_search_category(item) and not (options.exact_base or options.base_item):
         put("type_filters", "category", {"option": CATEGORY_IDS[item.category]})
     else:
         query["type"] = item.base
 
-    if item.unidentified:
+    if item.unidentified and not options.base_item:
         put("misc_filters", "identified", {"option": "false"})
     if item.rarity in ("Normal", "Magic", "Rare"):
-        put("type_filters", "rarity", {"option": "nonunique"})
+        put("type_filters", "rarity", {"option": "normal" if options.base_item else "nonunique"})
         for flag in ("mirrored", "sanctified"):
             if flag not in item.flags:
                 put("misc_filters", flag, {"option": "false"})

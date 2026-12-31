@@ -15,8 +15,10 @@ from poe2_companion.itemparser import NotAnItem, parse_item  # noqa: E402
 from poe2_companion.trade import (  # noqa: E402
     CannotSearch,
     SearchOptions,
+    build_base_filters,
     build_filters,
     can_add,
+    can_search_base,
     build_query,
     search_url,
 )
@@ -217,6 +219,52 @@ class ItemTests(unittest.TestCase):
         item = parse_item("Item Class: Rings\nRarity: Rare\nA B\nMade Up Ring\n")
         with self.assertRaises(CannotSearch):
             search_url(item, build_filters(item), OPTIONS)
+
+
+def base_query(text):
+    item = parse_item(text)
+    return build_query(item, build_base_filters(item), SearchOptions("L", base_item=True))["query"]
+
+
+def white_bow(level=84, quality=0, sockets=0, flag=""):
+    parts = ["Item Class: Bows\nRarity: Normal\nRider Bow"]
+    parts += [f"Quality: +{quality}% (augmented)"] if quality else []
+    parts += ["Sockets: " + "S " * sockets] if sockets else []
+    parts += [f"Item Level: {level}"] + ([flag] if flag else [])
+    return "\n--------\n".join(parts)
+
+
+class BaseItemTests(unittest.TestCase):
+    def test_a_rare_becomes_its_white_base(self):
+        query = base_query(BOW)
+        self.assertEqual(query["type"], "Rider Bow")
+        self.assertEqual(query["filters"]["type_filters"]["filters"], {"rarity": {"option": "normal"}, "ilvl": {"min": 80}})
+        self.assertNotIn("equipment_filters", query["filters"])
+        self.assertEqual(stat_ids(query), {})
+
+    def test_item_level_stops_where_it_no_longer_matters(self):
+        self.assertEqual(base_query(white_bow(84))["filters"]["type_filters"]["filters"]["ilvl"], {"min": 82})
+        self.assertEqual(base_query(white_bow(60))["filters"]["type_filters"]["filters"]["ilvl"], {"min": 60})
+        for item_class, base, least in (("Wands", "Withered Wand", 81), ("Staves", "Ashen Staff", 81)):
+            text = f"Item Class: {item_class}\nRarity: Normal\n{base}\n--------\nItem Level: 84\n"
+            self.assertEqual(base_query(text)["filters"]["type_filters"]["filters"]["ilvl"], {"min": least})
+
+    def test_only_unusual_quality_and_sockets_are_ticked(self):
+        def ticks(**values):
+            return {row.label: row.enabled for row in build_base_filters(parse_item(white_bow(**values)))}
+
+        self.assertEqual(ticks(), {"Item level": True})
+        self.assertEqual(ticks(quality=20, sockets=2), {"Item level": True, "Quality": False, "Rune sockets": False})
+        self.assertEqual(ticks(quality=27, sockets=3), {"Item level": True, "Quality": True, "Rune sockets": True})
+        filters = base_query(white_bow(quality=27, sockets=3))["filters"]
+        self.assertEqual(filters["type_filters"]["filters"]["quality"], {"min": 27})
+        self.assertEqual(filters["equipment_filters"]["filters"], {"rune_sockets": {"min": 3}})
+
+    def test_only_for_gear_that_can_be_crafted(self):
+        self.assertTrue(can_search_base(parse_item(white_bow())))
+        self.assertTrue(can_search_base(parse_item(RING)))
+        for text in (white_bow(flag="Corrupted"), white_bow(flag="Mirrored"), HEADHUNTER, RITUAL_TABLET, OMEN):
+            self.assertFalse(can_search_base(parse_item(text)))
 
 
 class UrlTests(unittest.TestCase):
