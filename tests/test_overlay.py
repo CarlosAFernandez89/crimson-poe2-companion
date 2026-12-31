@@ -12,7 +12,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6.QtCore import Signal  # noqa: E402
+from PySide6.QtCore import QEvent, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget  # noqa: E402
 
 from poe2_companion import app as companion  # noqa: E402
@@ -76,7 +76,14 @@ class BaseItemSwitchTests(unittest.TestCase):
         lessons.learn_ticks = lambda *ticks: self.learned.append(ticks)
         with mock.patch.object(companion, "TradePane", FakeTrade):
             self.overlay = companion.Overlay(Settings(), lessons, None, None, SimpleNamespace())
-        self.addCleanup(self.overlay.deleteLater)
+        self.addCleanup(self.close)
+
+    def close(self):
+        """Really gone, so the stream window's tests don't find it on the screen."""
+        self.overlay.dismiss(return_focus=False)
+        self.overlay.hide()
+        self.overlay.deleteLater()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def show(self, text):
         self.overlay.show_item(parse_item(text))
