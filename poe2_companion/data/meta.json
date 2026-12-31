@@ -1,0 +1,55 @@
+{
+  "updated": "2026-12-30",
+  "league": "Conquerors of Wraeclast",
+  "source": "Shares are estimates grouped from poe.ninja class, skill and weapon usage for 248,350 characters. The themes each buyer wants are a starting point that learning adjusts.",
+  "buyers": [
+    {
+      "name": "Physical melee",
+      "share": 27,
+      "seen_in": "Master at Arms, Titan",
+      "wants": {"attack": 1, "melee": 1, "physical": 1, "attack_speed": 1, "leech": 0.7, "life": 1, "armour": 0.9, "strength": 0.9, "fire": 0.5, "stun": 0.4, "evasion": 0.4}
+    },
+    {
+      "name": "Caster",
+      "share": 14,
+      "seen_in": "Infernalist, Blood Mage, Stormweaver, Lich",
+      "wants": {"spell": 1, "cast_speed": 1, "mana": 1, "energy_shield": 1, "intelligence": 1, "crit": 0.7, "fire": 0.7, "cold": 0.7, "lightning": 0.7, "physical": 0.3, "curse": 0.5, "spirit": 0.8, "life": 0.7}
+    },
+    {
+      "name": "Minions",
+      "share": 12,
+      "seen_in": "Knight, Infernalist",
+      "wants": {"minion": 1, "ally": 1, "spirit": 1, "mana": 0.6, "energy_shield": 0.8, "life": 0.8, "intelligence": 0.7, "armour": 0.5}
+    },
+    {
+      "name": "Chaos",
+      "share": 11,
+      "seen_in": "Acolyte of Chayula",
+      "wants": {"chaos": 1, "energy_shield": 1, "spirit": 0.9, "mana": 0.8, "evasion": 0.7, "spell": 0.6, "cast_speed": 0.6, "intelligence": 0.6, "life": 0.4}
+    },
+    {
+      "name": "Bow",
+      "share": 10,
+      "seen_in": "Deadeye, Infiltrator",
+      "wants": {"attack": 1, "projectile": 1, "bow": 1, "cold": 0.9, "lightning": 0.9, "physical": 0.6, "fire": 0.5, "crit": 0.9, "attack_speed": 1, "evasion": 1, "dexterity": 0.9, "life": 0.7, "energy_shield": 0.5}
+    },
+    {
+      "name": "Crit daggers",
+      "share": 9,
+      "seen_in": "Assassin, Infiltrator",
+      "wants": {"attack": 1, "melee": 1, "crit": 1, "poison": 0.9, "chaos": 0.7, "physical": 0.8, "attack_speed": 1, "evasion": 1, "energy_shield": 0.6, "dexterity": 0.9, "cold": 0.4, "lightning": 0.4, "life": 0.7}
+    },
+    {
+      "name": "Crossbow",
+      "share": 5,
+      "seen_in": "Gemling Legionnaire",
+      "wants": {"attack": 1, "projectile": 1, "crossbow": 1, "fire": 1, "physical": 0.7, "attack_speed": 0.8, "crit": 0.6, "armour": 0.7, "evasion": 0.6, "life": 0.9, "strength": 0.6, "dexterity": 0.6}
+    },
+    {
+      "name": "Traps and totems",
+      "share": 2,
+      "seen_in": "Infiltrator",
+      "wants": {"trap": 1, "totem": 1, "fire": 0.6, "cold": 0.6, "lightning": 0.6, "spirit": 0.7, "evasion": 0.6, "life": 0.7}
+    }
+  ]
+}

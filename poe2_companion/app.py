@@ -1,0 +1,1508 @@
+"""The in-game overlay, its tray icon and the settings window."""
+
+from __future__ import annotations
+
+import logging
+import sys
+import time
+from logging.handlers import RotatingFileHandler
+
+from PySide6.QtCore import (
+    QEvent,
+    QLockFile,
+    QMimeData,
+    QObject,
+    QPoint,
+    QProcess,
+    QRect,
+    QSize,
+    Qt,
+    QTimer,
+    QUrl,
+    Signal,
+)
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QCursor,
+    QFont,
+    QFontDatabase,
+    QGuiApplication,
+    QIcon,
+    QPainter,
+    QPixmap,
+)
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSystemTrayIcon,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import APP_NAME, __version__, smart, updates
+from .art import ArtLibrary
+from .currency_view import CurrencyView, clock
+from .exchange import KEEP_HOURS, ExchangeStore, ExchangeSync, exchange_ids
+from .expedition import Values
+from .expedition_view import ExpeditionHints, IslandWatch
+from .guide import GuideWindow, PinnedList
+from .itemparser import ARMOUR, DATA_DIR, WEAPONS, Item, NotAnItem, game_data, parse_item
+from .leveling import Journal
+from .leveling_view import LeftBehind, LevelingGuide, LevelingOverlay
+from .ninja import FEW, UniquePrices
+from .panels import GamePanel, TradeBrowser, TradePane, close_icon, settings_icon
+from .quote import make_quote
+from .ritual_guide import Progress
+from .ritual_view import RitualPrices, short_number
+from .settings import Settings, app_dir, is_built, log_dir
+from .settings_window import HOTKEYS, LEAGUES, SettingsWindow, project_folder
+from .stream_window import StreamWindow
+from .trade import (
+    SECTIONS,
+    TRADE_URL,
+    CannotSearch,
+    Filter,
+    SearchOptions,
+    accept_lower,
+    build_filters,
+    can_add,
+    can_search_category,
+    is_bulk,
+    search_url,
+)
+from .widgets import button, css, label, px, set_scale
+from .update_view import UpdateNotice
+from .updates import Updater
+from .winhotkey import (
+    GlobalHotkey,
+    HotkeyError,
+    copy_hovered_item,
+    foreground_window,
+    game_is_focused,
+    parse_hotkey,
+    release_held_keys,
+    send_chat_command,
+    set_captured,
+)
+from .worth import Worth, in_best_unit
+
+ITEM_WIDTH = 400  # the left side of the overlay
+TRADE_WIDTH = 760  # the right side, when the game is wide enough
+CHANNEL = "crimson-poe2-companion"  # how a new copy reaches a running one
+CURRENCY_WIDTH = 600
+ADDING = {"prefix": "Add prefix", "suffix": "Add suffix"}
+ITEM_SECTIONS = {
+    "base": "Base", "enchant": "Runes and enchants", "implicit": "Implicit",
+    "prefix": "Prefixes", "suffix": "Suffixes", "other": "Mods",
+}  # fmt: skip
+
+STYLE = """
+QWidget { background: #120d0e; color: #efe6df; }
+QLabel, QCheckBox { background: transparent; }
+QLabel[role="muted"] { color: #a5968f; }
+QLabel[role="small"] { color: #a5968f; font-size: 14px; }
+QLabel[role="warning"] { color: #e8b04a; }
+QLabel[role="heading"] { font-size: 22px; font-weight: 700; }
+QLineEdit, QPlainTextEdit, QComboBox, QAbstractSpinBox {
+    background: #1f1618; border: 1px solid #463439; padding: 4px 8px;
+    selection-background-color: #b3152e; }
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: #c41e3a; }
+QComboBox QAbstractItemView { background: #1f1618; border: 1px solid #5b4147;
+    selection-background-color: #7d1023; }
+QPushButton { background: transparent; border: 1px solid #5b4147; padding: 6px 14px; }
+QPushButton:hover { background: #2a1c1f; }
+QPushButton[role="search"] { border-color: #c41e3a; font-weight: 700; padding: 8px 14px; }
+QPushButton[role="search"][due="true"] { background: #b3152e; color: #fff5f2; }
+QPushButton[role="search"][due="true"]:hover { background: #c41e3a; }
+QListWidget { background: #1f1618; border: 1px solid #463439; outline: none; }
+QListWidget::item { padding: 0 8px; }
+QListWidget::item:hover { background: #2a1c1f; }
+QListWidget::item:selected { background: #7d1023; color: #fff5f2; }
+QPushButton[role="link"] { border: none; padding: 0; color: #d9ccc5; text-decoration: underline; }
+QPushButton[role="link"]:hover { background: transparent; color: #ffffff; }
+QPushButton[role="tab"] { border: none; border-bottom: 2px solid transparent; padding: 0 0 3px 0;
+    color: #a5968f; font-weight: 700; }
+QPushButton[role="tab"]:hover { background: transparent; color: #efe6df; }
+QPushButton[role="tab"]:checked { color: #fff5f2; border-bottom-color: #c41e3a; }
+#header QPushButton[role="mechanic"] { background: transparent; border: 1px solid transparent; padding: 3px 12px;
+    color: #e2b9bd; font-weight: 700; }
+#header QPushButton[role="mechanic"]:hover { border-color: #c98a92; }
+#header QPushButton[role="mechanic"]:checked { background: #4d0a16; border-color: #a8283b; color: #fff5f2; }
+QPushButton[role="step"] { background: #1f1618; font-weight: 700; padding: 10px 14px;
+    text-align: left; }
+QPushButton[role="step"]:hover { background: #3a2429; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #7d6a66; background: #1f1618; }
+QCheckBox::indicator:checked { background: #c41e3a; border-color: #c41e3a; image: url("CHECK_IMAGE"); }
+QLabel[role="strong"] { font-weight: 700; }
+QLabel[role="gold"] { color: #e9c65c; font-weight: 700; }
+QLabel[role="good"] { color: #9ccf8a; }
+QLabel[role="price"] { color: #e9c65c; font-size: 24px; font-weight: 700; }
+QLabel[role="big"], #card QLabel[role="good"] { font-size: 21px; font-weight: 700; }
+QLabel[map] { border: 1px solid #5b4147; color: #a5968f; }
+QLabel[map="now"] { background: #7d1023; border-color: #c41e3a; color: #fff5f2; font-weight: 700; }
+QLabel[map="done"] { background: #2a1c1f; }
+QPushButton[role="side"] { border: none; border-left: 3px solid transparent; text-align: left;
+    padding: 9px 15px; color: #a5968f; font-weight: 700; }
+QPushButton[role="side"]:checked { background: #2c141a; border-left-color: #c41e3a; color: #efe6df; }
+QPushButton[role="choice"]:checked { background: #7d1023; border-color: #c41e3a; color: #fff5f2;
+    font-weight: 700; }
+QPushButton[role="choice"][pays="true"] { color: #e9c65c; }
+QPushButton[role="choice"][pays] { padding: 3px 9px; }
+QPushButton[role="small"] { padding: 3px 8px; }
+QLabel[role="never"] { color: #ff9aa9; }
+QLabel[rune] { border: 1px solid #43323a; padding: 0 5px; font-size: 14px; }
+QLabel[rune="pass"] { color: #ffe9a8; }
+QLabel[rune="lit"] { border-color: #e9c65c; color: #e9c65c; }
+QLabel[rune="avoid"] { border-color: #a8283b; color: #ff9aa9; }
+QPushButton[role="remove"] { border: none; padding: 2px 6px; color: #a5968f; }
+QPushButton[role="key"] { font-weight: 700; }
+QPushButton:disabled { color: #6f625d; border-color: #3a2c30; }
+QSlider::groove:horizontal { height: 4px; background: #463439; }
+QSlider::sub-page:horizontal { background: #b3152e; }
+QSlider::handle:horizontal { width: 14px; margin: -6px 0; border-radius: 7px; background: #fff5f2; }
+#plain { background: transparent; }
+#here { background: #211216; }
+#progress { background: #c41e3a; }
+#alarm { background: #1c1208; border: 2px solid #e8b04a; }
+QLabel[role="alarm"] { color: #e8b04a; font-size: 20px; font-weight: 700; }
+QLabel[role="reward"] { color: #e9c65c; font-size: 14px; }
+QLabel[role="late"] { color: #e8b04a; font-size: 14px; }
+QLabel[role="spare"] { color: #86a3c2; }
+QLabel[role="here"] { color: #f0909f; font-size: 14px; }
+#card { background: #171012; border: 1px solid #33262a; }
+#card[bought="true"] { border-color: #4d6a45; }
+QScrollArea { border: none; }
+QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }
+QScrollBar::handle:vertical { background: #5b4147; min-height: 30px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+#overlay { border: 1px solid #4a2a2f; }
+#header, #header QWidget { background: #7d1023; color: #fff5f2; }
+#header QPushButton { border: none; padding: 0; }
+#header QPushButton:hover { background: #a3192f; }
+#item { border-right: 1px solid #33262a; }
+#line { background: #33262a; }
+#caution { background: #2e2210; border: 1px solid #7a5a1e; }
+#caution QWidget { background: transparent; }
+"""
+
+
+def load_look(app: QApplication) -> None:
+    """The fonts and colors every window shares."""
+    for path in sorted((DATA_DIR / "fonts").glob("*.ttf")):
+        QFontDatabase.addApplicationFont(str(path))
+    font = QFont("Alegreya Sans")
+    font.setPixelSize(px(16))
+    font.setFeature(QFont.Tag("lnum"), 1)  # numbers that line up in columns
+    font.setFeature(QFont.Tag("tnum"), 1)
+    app.setFont(font)
+    app.setStyleSheet(css(STYLE).replace("CHECK_IMAGE", (DATA_DIR / "check.svg").as_posix()))
+
+
+class ValueBox(QLineEdit):
+    """A number to type or change with the mouse wheel. Empty means any."""
+
+    changed = Signal()
+
+    def __init__(self, name: str, value: float | None, start: float, decimal: bool):
+        super().__init__()
+        self.setFixedWidth(px(64))
+        self.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.setPlaceholderText("any")
+        self.setToolTip("Type a number, or scroll to change it")
+        self.setAccessibleName(name)
+        self.start, self.decimal = start, decimal
+        self.set(value)
+        self.textEdited.connect(self.changed)
+
+    @property
+    def value(self) -> float | int | None:
+        try:
+            value = float(self.text().strip().replace(",", "."))
+        except ValueError:
+            return None
+        if value != value or abs(value) == float("inf"):
+            return None
+        return int(value) if value.is_integer() else value
+
+    def set(self, value: float | None) -> None:
+        if value is not None:
+            value = round(value, 2) if self.decimal else int(round(value))
+        self.setText("" if value is None else str(value))
+
+    def step(self, direction: int) -> None:
+        if self.value is None:
+            self.set(self.start)
+        else:
+            size = max(abs(self.start) * 0.05, 0.05 if self.decimal else 1)
+            self.set(self.value + direction * (size if self.decimal else max(1, round(size))))
+        self.changed.emit()
+
+    def wheelEvent(self, event) -> None:
+        if event.angleDelta().y():
+            self.step(1 if event.angleDelta().y() > 0 else -1)
+        event.accept()
+
+
+class FilterRow:
+    """Checkbox, tier and limit for one mod."""
+
+    def __init__(self, grid: QGridLayout, line: int, row: Filter, counted: bool, changed, remove):
+        self.row = row
+        self.check = QCheckBox()
+        self.check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.check.setChecked(row.enabled)
+        self.check.setAccessibleName(row.label)
+        self.text = label(row.label + (" (counted in base)" if counted else ""))
+        self.text.mousePressEvent = lambda _event: self.check.toggle()
+        grid.addWidget(self.check, line, 0)
+        grid.addWidget(self.text, line, 1)
+        self.low = self.high = None
+        # Show the limit that matters: the maximum when lower is better.
+        use_maximum = row.minimum is None and (row.maximum is not None or row.better < 0)
+        note = [f"T{row.tier}"] if row.tier else []
+        if use_maximum:
+            note.append("max")
+        if row.added:
+            drop = button("\u00d7", lambda: remove(row), "remove")
+            drop.setAccessibleName(f"Remove {row.label}")
+            grid.addWidget(drop, line, 2)
+            if row.has_range:
+                self.text.setText(f"{row.label} (T1 {row.added})")
+        else:
+            grid.addWidget(label(" ".join(note), "muted", wrap=False), line, 2)
+        if row.has_range:
+            box = ValueBox(
+                f"{'Highest' if use_maximum else 'Lowest'} {row.label}",
+                row.maximum if use_maximum else row.minimum, row.value, row.decimal,
+            )  # fmt: skip
+            box.changed.connect(lambda: self.check.setChecked(True))
+            box.changed.connect(changed)
+            grid.addWidget(box, line, 3)
+            if use_maximum:
+                self.high = box
+            else:
+                self.low = box
+        self._color()
+        self.check.toggled.connect(self._color)
+        self.check.toggled.connect(lambda _on: changed())
+
+    def _color(self) -> None:
+        if not self.check.isChecked():
+            color = "#a5968f"
+        elif self.row.section == "base":
+            color = "#efe6df"
+        elif "fractured" in self.row.tag:
+            color = "#e0cb90"
+        else:
+            color = "#b9b6ff"  # the game's own mod color, a little lighter
+        self.text.setStyleSheet(f"color: {color};")
+
+    def apply(self) -> None:
+        self.row.enabled = self.check.isChecked()
+        if self.low is not None:
+            self.row.minimum = self.low.value
+        if self.high is not None:
+            self.row.maximum = self.high.value
+
+
+class ModPicker(QFrame):
+    """A list to search through. Typing narrows it, and Enter or a click picks."""
+
+    def __init__(self, rows: list[Filter], picked):
+        super().__init__(None, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setObjectName("overlay")
+        self.picked = picked
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(px(10), px(10), px(10), px(10))
+        layout.setSpacing(px(8))
+        self.box = QLineEdit()
+        self.box.setPlaceholderText("Type to search")
+        self.box.setAccessibleName("Search the mods")
+        self.box.textChanged.connect(self._narrow)
+        self.box.returnPressed.connect(self._pick)
+        self.box.installEventFilter(self)
+        layout.addWidget(self.box)
+        self.list = QListWidget()
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        for row in rows:
+            best = f"   T1 {row.added}" if row.has_range else ""
+            entry = QListWidgetItem(row.label + best)
+            entry.setData(Qt.ItemDataRole.UserRole, row)
+            entry.setSizeHint(QSize(0, px(27)))
+            entry.setToolTip("From the Abyss" if row.tag == "desecrated" else "")
+            self.list.addItem(entry)
+        self.list.setCurrentRow(0)
+        self.list.itemClicked.connect(lambda _entry: self._pick())
+        layout.addWidget(self.list, 1)
+
+    def open(self, corner: QPoint, area: QRect) -> None:
+        """Below that corner, inside the game."""
+        width = px(460)
+        height = min(px(480), px(72) + self.list.count() * px(27))
+        self.setFixedSize(width, max(height, px(120)))
+        left = max(area.left(), min(corner.x() - width, area.right() - width))
+        top = max(area.top(), min(corner.y() + px(4), area.bottom() - self.height()))
+        self.move(left, top)
+        self.show()
+        self.box.setFocus()
+
+    def _narrow(self, text: str) -> None:
+        words = text.lower().split()
+        shortest = None  # the plainest match, so Enter picks that one
+        for index in range(self.list.count()):
+            entry = self.list.item(index)
+            fits = all(word in entry.text().lower() for word in words)
+            entry.setHidden(not fits)
+            if fits and (shortest is None or words and len(entry.text()) < len(shortest.text())):
+                shortest = entry
+        self.list.setCurrentItem(shortest)
+
+    def _pick(self) -> None:
+        entry = self.list.currentItem()
+        if entry is not None and not entry.isHidden():
+            row = entry.data(Qt.ItemDataRole.UserRole)
+            self.close()
+            self.picked(row)
+
+    def eventFilter(self, watched, event) -> bool:
+        """Up and Down move through the list while typing."""
+        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            step = 1 if event.key() == Qt.Key.Key_Down else -1
+            index = self.list.currentRow() + step
+            while 0 <= index < self.list.count():
+                if not self.list.item(index).isHidden():
+                    self.list.setCurrentRow(index)
+                    break
+                index += step
+            return True
+        return super().eventFilter(watched, event)
+
+
+class SignInWindow(QWidget):
+    """A normal window, because signing in needs the keyboard."""
+
+    def __init__(self, browser: TradeBrowser):
+        super().__init__()
+        self.setWindowTitle("Sign in to the trade site")
+        self.resize(1000, 800)
+        layout = QVBoxLayout(self)
+        layout.addWidget(
+            label("Sign in below, then close this window. The overlay remembers it. "
+                  "The app never sees your password.")
+        )  # fmt: skip
+        self.address = label("", "muted")
+        layout.addWidget(self.address)
+        self.view = QWebEngineView(self)
+        self.page = browser.new_page(self.view)
+        self.page.urlChanged.connect(
+            lambda url: self.address.setText(f"{url.scheme()}://{url.host()}{url.path()}")
+        )
+        layout.addWidget(self.view, 1)
+
+    def open(self) -> None:
+        self.page.setUrl(QUrl(f"{TRADE_URL}/search/poe2"))
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+
+class Overlay(GamePanel):
+    """Gear: the item on the left, the live trade page on the right.
+    Currency and the like: the in-game exchange's price and its history.
+    """
+
+    sign_in = Signal()
+    open_settings = Signal()
+
+    def __init__(
+        self,
+        settings: Settings,
+        lessons: smart.Lessons,
+        browser: TradeBrowser,
+        sync: ExchangeSync,
+        worth: Worth,
+    ):
+        super().__init__()
+        self.setWindowTitle(APP_NAME)
+        self.settings, self.lessons, self.browser = settings, lessons, browser
+        self.sync, self.worth = sync, worth
+        self.item: Item | None = None
+        self.filters: list[Filter] = []
+        self.rows: list[FilterRow] = []
+        self.suggestions: list[smart.Suggestion] = []
+        self.suggested: set[str] = set()
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setSpacing(0)
+        self.header = self._make_header()
+        layout.addWidget(self.header)
+        self.gear = QWidget()
+        sides = QHBoxLayout(self.gear)
+        sides.setContentsMargins(0, 0, 0, 0)
+        sides.setSpacing(0)
+        self.item_side = self._make_item_side()
+        sides.addWidget(self.item_side)
+        self.trade = TradePane(browser)
+        self.trade.sign_in.connect(self.sign_in)
+        self.trade.found.connect(self._found)
+        self.trade.empty.connect(self._offer_steps)
+        self.page, self.status = self.trade.page, self.trade.status
+        sides.addWidget(self.trade, 1)
+        layout.addWidget(self.gear, 1)
+        self.currency = CurrencyView()
+        layout.addWidget(self.currency)
+
+    def _make_header(self) -> QWidget:
+        header = QFrame()
+        header.setObjectName("header")
+        row = QHBoxLayout(header)
+        row.setContentsMargins(px(18), px(8), px(10), px(8))
+        row.setSpacing(px(12))
+        self.title = label("", wrap=False)
+        self.title.setStyleSheet(css("font-family: 'Alegreya Sans SC'; font-size: 23px; font-weight: 700;"))
+        self.details = label("", wrap=False)
+        self.details.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.title)
+        row.addWidget(self.details, 1)
+        for icon, action in (
+            (settings_icon(), self.open_settings.emit),
+            (close_icon(), self.dismiss),
+        ):
+            icon.clicked.connect(lambda _checked=False, action=action: action())
+            row.addWidget(icon)
+        return header
+
+    def _make_item_side(self) -> QWidget:
+        side = QFrame()
+        side.setObjectName("item")
+        side.setFixedWidth(px(ITEM_WIDTH))
+        layout = QVBoxLayout(side)
+        layout.setContentsMargins(px(18), px(12), px(16), px(14))
+        layout.setSpacing(px(10))
+
+        self.usual = QFrame()  # what poe.ninja says a unique goes for
+        self.usual.setObjectName("card")
+        card = QVBoxLayout(self.usual)
+        card.setContentsMargins(px(14), px(9), px(14), px(10))
+        card.setSpacing(px(2))
+        self.usual_base = label("", "small")
+        self.usual_price = label("", "price")
+        self.usual_note = label("", "small")
+        self.usual_warning = label("", "warning")
+        for part in (self.usual_base, self.usual_price, self.usual_note, self.usual_warning):
+            card.addWidget(part)
+        layout.addWidget(self.usual)
+
+        self.buyer_line = QWidget()
+        line = QHBoxLayout(self.buyer_line)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(px(10))
+        line.addWidget(label("Best for", "muted", wrap=False))
+        self.buyer = QComboBox()
+        self.buyer.setAccessibleName("Best for")
+        self.buyer.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.buyer.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.buyer.activated.connect(self.change_buyer)
+        line.addWidget(self.buyer, 1)
+        layout.addWidget(self.buyer_line)
+
+        self.area = QScrollArea()
+        self.area.setWidgetResizable(True)
+        self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.area.setFrameShape(QFrame.Shape.NoFrame)
+        self.area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.area.setMinimumHeight(1)  # so an item without mods gets a short window
+        layout.addWidget(self.area, 1)
+        self.message = label("", "warning")
+        layout.addWidget(self.message)
+
+        self.exact_base = QCheckBox()
+        self.exact_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.exact_base.toggled.connect(lambda _on: self._changed())
+        layout.addWidget(self.exact_base)
+        self.search_button = button("Search again", self.search_again, "search")
+        layout.addWidget(self.search_button)
+        return side
+
+    # ----------------------------------------------------------- item
+
+    def show_item(self, item: Item) -> None:
+        self.item = item
+        self.filters = build_filters(item, self.settings.percent)
+        self.suggestions = smart.suggest(item, self.filters, self.lessons)
+        self.suggested = set()
+        self._lowered = 0
+        if self.suggestions:
+            self._use(self.suggestions[0])
+
+        self.title.setText(item.name)
+        details = [item.base if item.base != item.name else "", item.item_class]
+        details += sorted(item.flags)
+        if item.unidentified:
+            details.append("unidentified")
+        self.details.setText(", ".join(filter(None, details)))
+
+        self.buyer.clear()
+        for index, suggestion in enumerate(self.suggestions):
+            self.buyer.addItem(suggestion.buyer)
+            self.buyer.setItemData(
+                index, "Would want: " + ", ".join(suggestion.reasons), Qt.ItemDataRole.ToolTipRole
+            )
+        self.buyer_line.setVisible(bool(self.suggestions))
+
+        self._fill_rows()
+        # Currency has nothing to choose, but a unique always has its price there.
+        self.item_side.setVisible(bool(self.rows) or item.rarity == "Unique")
+        self.exact_base.setText(f"Only {item.base}")
+        self.exact_base.setChecked(False)
+        self.exact_base.setVisible(can_search_category(item))
+        self.say("Not recognized, so not searched: " + "; ".join(item.unknown) if item.unknown else "")
+        self._cursor = QCursor.pos()
+        self.usual.setVisible(item.rarity == "Unique")
+        if self.show_price():
+            return
+        if item.rarity == "Unique":
+            self.show_usual_price()
+        else:
+            self.show_listings()
+
+    def show_price(self) -> bool:
+        """Show the exchange's price. False if it's an item for the trade site."""
+        ids = exchange_ids(self.item)
+        if not ids:
+            return False
+        store, league = self.sync.store, self.settings.league
+        quote = make_quote(store, league, ids, self.item.stack, time.time())
+        message = None
+        if quote is None:
+            hours = len(store.hours(league))
+            # Ordinary gems share the names list, but only lineage gems are sold there.
+            if not is_bulk(self.item) and (hours >= 24 or self.sync.problem):
+                return False
+            message = self._no_price(hours)
+        already_open = self.isVisible() and not self.gear.isVisibleTo(self)
+        self.gear.hide()
+        self.currency.show()
+        if quote:
+            self.currency.show_quote(quote, self.item.stack)
+        else:
+            self.currency.show_message(*message)
+        if already_open:  # only the numbers changed, so stay in place
+            self.setFixedHeight(self._currency_height())
+        else:
+            self._place()
+        return True
+
+    def _no_price(self, hours: int) -> tuple[str, str]:
+        """Never player listings instead: those prices are mostly bait."""
+        if hours == 0 and self.sync.problem:
+            return "Couldn't get exchange prices", f"{self.sync.problem} Trying again every 2 minutes."
+        if hours == 0:
+            return "Getting exchange prices", "This takes a few seconds the first time."
+        if hours < KEEP_HOURS:
+            return "No trades found yet", f"Checked the last {hours} hours so far, still loading."
+        return "Nobody is trading this", "No trades on the in-game exchange in the past 3 days."
+
+    def _currency_height(self) -> int:
+        """Tall enough for what it says, with or without a warning."""
+        layout = self.currency.showing.layout()
+        layout.invalidate()
+        layout.activate()
+        needed = self.header.sizeHint().height() + layout.totalHeightForWidth(self.width() - 2) + 2
+        return min(self._game_area().height() - 40, needed)
+
+    def show_listings(self) -> None:
+        self.currency.hide()
+        self.gear.show()
+        self._show_trade(True)
+        self._place()
+        self.search()
+
+    # A search for every unique would use up the trade site's limit, and poe.ninja
+    # already knows what most go for. So the site waits until it's asked for.
+
+    def show_usual_price(self) -> None:
+        self.currency.hide()
+        self.gear.show()
+        self.trade.stop()
+        self.trade.url = ""
+        self._show_trade(False)
+        self._fill_usual_price()
+        self._place()
+
+    def _show_trade(self, on: bool) -> None:
+        self.trade.setVisible(on)
+        self.details.setVisible(on)  # the narrow window has no room for it at the top
+        self.usual_base.setVisible(not on)
+        self.search_button.setText("Search again" if on else "Search the trade site")
+        self._set_due(not on)
+
+    def _fill_usual_price(self) -> None:
+        item, uniques = self.item, self.worth.uniques
+        self.usual_base.setText(self.details.text())
+        quote = uniques.quote(item.name, item.base)
+        warning = ""
+        if quote is None:
+            if item.unidentified:
+                price, note = "Not identified", "Identify it to see its price."
+            elif uniques.loaded != uniques.league or not uniques.lines:
+                price, note = "No price yet", "Still getting prices from poe.ninja."
+            else:
+                price, note = "No price", "poe.ninja has none for this one."
+        else:
+            rates = self.worth.rates()
+            amount, unit = in_best_unit(quote.low, rates)
+            price = f"{short_number(amount)} {unit}"
+            if quote.high > quote.low * 1.02:
+                most, most_unit = in_best_unit(quote.high, rates)
+                price = f"{short_number(amount)}{'' if unit == most_unit else ' ' + unit}"
+                price += f" to {short_number(most)} {most_unit}"
+            note = f"on poe.ninja at {clock(quote.at)}, {quote.listings:,} listed, any rolls"
+            if quote.listings < FEW:
+                warning = "Too few listed to trust this price."
+            elif "corrupted" in item.flags:
+                warning = "That's for ones that aren't corrupted."
+        self.usual_price.setText(price)
+        self.usual_note.setText(note)
+        self.usual_warning.setText(warning)
+        self.usual_warning.setVisible(bool(warning))
+
+    def prices_updated(self) -> None:
+        if self.isVisible() and self.usual.isVisibleTo(self):
+            self._fill_usual_price()
+            if not self.trade.isVisibleTo(self):
+                self.setFixedHeight(min(self._game_area().height() - 40, self._narrow_height()))
+        if self.isVisible() and self.currency.isVisibleTo(self) and not self.show_price():
+            self.show_listings()
+
+    def _fill_rows(self) -> None:
+        self.rows = []
+        body = QWidget()
+        grid = QGridLayout(body)
+        grid.setContentsMargins(0, 0, px(8), 0)
+        grid.setHorizontalSpacing(px(8))
+        grid.setVerticalSpacing(px(4))
+        grid.setColumnStretch(1, 1)
+        line, section = 0, None
+        numbers = self.item.category in WEAPONS | ARMOUR
+        shown = [] if is_bulk(self.item) else self.filters
+        used = {row.section for row in shown}
+        for name in SECTIONS:
+            side = ADDING.get(name)
+            # Kept until all are added, so there's always a place for the button.
+            choices = can_add(self.item, self.filters, name) if side and shown else []
+            if name not in used and not choices:
+                continue
+            heading = label(ITEM_SECTIONS[name], "muted", wrap=False)
+            heading.setContentsMargins(0, 0 if section is None else px(8), 0, 0)
+            grid.addWidget(heading, line, 0, 1, 2)
+            if choices:
+                grid.addWidget(self._add_button(name, side), line, 1, 1, 3, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
+            line, section = line + 1, name
+            line = self._fill_section(grid, line, [row for row in shown if row.section == name], numbers)
+        grid.setRowStretch(line, 1)
+        self.area.setWidget(body)
+
+    def _fill_section(self, grid: QGridLayout, line: int, rows: list[Filter], numbers: bool) -> int:
+        for row in rows:
+            self.rows.append(FilterRow(grid, line, row, numbers and row.local, self._changed, self.remove_mod))
+            grid.setRowMinimumHeight(line, px(30))
+            line += 1
+        return line
+
+    # ----------------------------------------------- mods it doesn't have
+
+    def _add_button(self, side: str, text: str) -> QPushButton:
+        add = button(text, lambda: self.pick_mod(side, add), "link")
+        return add
+
+    def pick_mod(self, side: str, below: QWidget) -> None:
+        self.picker = ModPicker(can_add(self.item, self.filters, side), self.add_mod)
+        self.picker.open(below.mapToGlobal(QPoint(below.width(), below.height())), self._game_area())
+
+    def add_mod(self, row: Filter) -> None:
+        """Only onto the list. Searching waits, because each search counts toward the site's limit."""
+        for shown in self.rows:
+            shown.apply()  # keep any changed numbers
+        self.filters.append(row)
+        self.filters.sort(key=lambda other: SECTIONS.index(other.section))
+        self._refill()
+        new = next(shown for shown in self.rows if shown.row is row)
+        self.area.ensureWidgetVisible(new.text)
+        if new.low or new.high:
+            (new.low or new.high).setFocus()
+
+    def remove_mod(self, row: Filter) -> None:
+        for shown in self.rows:
+            shown.apply()
+        self.filters.remove(row)
+        self._refill()
+
+    def _refill(self) -> None:
+        place = self.area.verticalScrollBar().value()
+        self._fill_rows()
+        self.area.widget().adjustSize()
+        self.area.verticalScrollBar().setValue(place)
+        self._changed()
+
+    def _use(self, suggestion: smart.Suggestion) -> None:
+        smart.apply(self.item, self.filters, suggestion)
+        self.suggested = smart.picked_refs(self.filters)
+
+    def change_buyer(self, index: int) -> None:
+        """Switch to another buyer's mods and search for them."""
+        for row in self.rows:
+            row.apply()  # keep any changed numbers
+        self._use(self.suggestions[index])
+        self._fill_rows()
+        if self.trade.isVisibleTo(self):
+            self.search()
+
+    # --------------------------------------------------------- search
+
+    def search_again(self) -> None:
+        for row in self.rows:
+            row.apply()
+        if self.suggestions:
+            chosen = smart.picked_refs(self.filters)
+            if self.lessons.learn_ticks(smart.slot_name(self.item), self.suggested, chosen):
+                self.suggested = chosen  # one correction is one lesson
+        self.search()
+
+    def search(self) -> None:
+        options = SearchOptions(
+            league=self.settings.league,
+            listing=self.settings.listing,
+            exact_base=self.exact_base.isChecked(),
+        )
+        if not self.trade.isVisibleTo(self):
+            self._show_trade(True)
+            self._place(stay=True)
+        self._set_due(False)
+        try:
+            url = search_url(self.item, self.filters, options)
+        except CannotSearch as error:
+            self.trade.stop()
+            self.trade.url = ""
+            self.trade.show_instead("This can't be searched", str(error))
+            return
+        self.trade.search(url)
+
+    def _changed(self) -> None:
+        """A tick or number no longer matches the listings on show."""
+        self._set_due(True)
+        self.status.setText(f"{self._ticked()} ticked, not searched yet")
+
+    def _set_due(self, due: bool) -> None:
+        self.search_button.setProperty("due", due)
+        self.search_button.style().polish(self.search_button)
+
+    def _ticked(self) -> int:
+        return sum(row.check.isChecked() for row in self.rows)
+
+    def _found(self) -> None:
+        if not self.search_button.property("due"):
+            count = self._ticked()
+            self.status.setText(f"{count} ticked, cheapest first" if count else "Listings")
+
+    def _offer_steps(self) -> None:
+        for row in self.rows:
+            row.apply()
+        # What the item itself doesn't have is the first thing to do without.
+        wanted = [row for row in self.filters if row.added and row.enabled]
+        wanted += smart.least_wanted(self.item, self.filters, self.lessons)
+        ticked = [row for row in self.filters if row.enabled]
+        self.trade.show_instead(
+            "Nobody is selling one like this",
+            "Loosen the search one step to see the nearest items." if ticked else "Try again later.",
+        )
+        slack = self.settings.percent + 10 * (self._lowered + 1)
+        if any(row.minimum is not None or row.maximum is not None for row in ticked) and slack <= 50:
+            self.trade.steps.addWidget(
+                button(f"Accept rolls up to {slack}% lower", lambda: self.lower_rolls(slack), "step")
+            )
+        if len(ticked) > 1:
+            for row in wanted[:2]:
+                self.trade.steps.addWidget(
+                    button(f"Leave out {row.label}", lambda row=row: self.leave_out(row), "step")
+                )
+
+    def lower_rolls(self, percent: int) -> None:
+        self._lowered += 1
+        for row in self.filters:
+            if row.enabled:
+                accept_lower(row, percent)
+        self._fill_rows()
+        self.search()
+
+    def leave_out(self, row: Filter) -> None:
+        """Only to find something to compare with, so it isn't a lesson."""
+        row.enabled = False
+        self.suggested = smart.picked_refs(self.filters)
+        self._fill_rows()
+        self.search()
+
+    def say(self, text: str) -> None:
+        self.message.setText(text)
+        self.message.setVisible(bool(text))
+
+    # --------------------------------------------------------- window
+
+    def _narrow_height(self) -> int:
+        """The item alone, tall enough for all of its rows."""
+        rows = self.area.widget()
+        needed = self.header.sizeHint().height() + rows.sizeHint().height() + px(12)
+        side = self.item_side.layout()
+        side.invalidate()
+        side.activate()
+        others = [side.itemAt(index).widget() for index in range(side.count())]
+        others = [part for part in others if part is not self.area and part.isVisibleTo(self.item_side)]
+        inside = px(ITEM_WIDTH) - side.contentsMargins().left() - side.contentsMargins().right()
+        for part in others:
+            needed += part.heightForWidth(inside) if part.hasHeightForWidth() else part.sizeHint().height()
+        margins = side.contentsMargins().top() + side.contentsMargins().bottom()
+        return needed + margins + side.spacing() * len(others)
+
+    def _place(self, stay: bool = False) -> None:
+        """Sit beside the cursor, on the side with more room, or grow from where it is."""
+        cursor = self._cursor
+        area = self._game_area()
+        if self.currency.isVisibleTo(self):
+            width = min(area.width() - 20, px(CURRENCY_WIDTH))
+            self.setFixedWidth(width)
+            height = self._currency_height()
+        elif not self.trade.isVisibleTo(self):
+            width = min(area.width() - 20, px(ITEM_WIDTH))
+            height = min(area.height() - 40, self._narrow_height())
+        else:
+            width = min(area.width() - 20, px(ITEM_WIDTH + TRADE_WIDTH))
+            height = min(area.height() - 40, px(900))
+        if stay:
+            x = self.x()
+        elif cursor.x() > area.center().x():
+            x = cursor.x() - 60 - width
+        else:
+            x = cursor.x() + 60
+        x = max(min(x, area.right() - width - 10), area.left() + 10)
+        self.setFixedSize(width, height)
+        page = width - (px(ITEM_WIDTH) if self.item_side.isVisibleTo(self) else 0)
+        self.trade.fit(page)
+        self.move(x, area.top() + (area.height() - height) // 2)
+        self._come_forward(area)
+
+    def _leave(self) -> None:
+        self.trade.stop()
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            popup.close()
+
+    def keyPressEvent(self, event) -> None:
+        """Enter searches, also from a number box, which passes it on to here."""
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.rows:
+            self.search_again()
+
+
+class StreamGuard(QObject):
+    """Keeps every window of the app, menus included, out of streams when asked."""
+
+    def __init__(self, visible: bool):
+        super().__init__()
+        self.visible = True
+        self.set_visible(visible)
+
+    def set_visible(self, visible: bool) -> None:
+        if visible == self.visible:
+            return
+        self.visible = visible
+        app = QApplication.instance()
+        if visible:
+            app.removeEventFilter(self)
+        else:
+            app.installEventFilter(self)  # for windows that open later
+        for window in QApplication.topLevelWidgets():
+            if window.internalWinId():
+                self._apply(window)
+
+    def _apply(self, window: QWidget) -> None:
+        if window.property("for_streams"):
+            return
+        if not set_captured(int(window.winId()), self.visible):
+            logging.warning("Windows couldn't change whether streams show a window")
+
+    def eventFilter(self, watched, event) -> bool:
+        # This comes just before the window appears, so no frame of it leaks.
+        if event.type() == QEvent.Type.Show and isinstance(watched, QWidget) and watched.isWindow():
+            self._apply(watched)
+        return False
+
+
+class Notice(QLabel):
+    """A short message over the game that goes away by itself."""
+
+    def __init__(self):
+        super().__init__(
+            None,
+            Qt.WindowType.ToolTip
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+            | Qt.WindowType.WindowTransparentForInput,
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setStyleSheet(css("border: 1px solid #c41e3a; padding: 8px 12px;"))
+        self.timer = QTimer(self, singleShot=True, interval=3500)
+        self.timer.timeout.connect(self.hide)
+
+    def say(self, text: str) -> None:
+        self.setText(text)
+        self.adjustSize()
+        self.move(QCursor.pos() + QPoint(24, 24))
+        self.show()
+        self.timer.start(max(3500, 55 * len(text)))  # time to read it
+
+
+def app_icon() -> QIcon:
+    pixmap = QPixmap(64, 64)
+    pixmap.fill(QColor("#7d1023"))
+    painter = QPainter(pixmap)
+    font = QFont("Alegreya Sans", weight=QFont.Weight.Bold)
+    font.setPixelSize(52)
+    painter.setFont(font)
+    painter.setPen(QColor("#fff5f2"))
+    painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "C")
+    painter.end()
+    return QIcon(pixmap)
+
+
+class Companion(QObject):
+    """Runs in the tray and ties the hotkey, overlay and settings together."""
+
+    hotkey_pressed = Signal()
+    guide_pressed = Signal()
+    next_pressed = Signal()
+    command_pressed = Signal(str)
+    escape_pressed = Signal()
+    prices_changed = Signal()
+    update_changed = Signal()
+
+    def __init__(self, settings: Settings | None = None):
+        super().__init__()
+        self.settings = settings or Settings.load()
+        self.lessons = smart.Lessons(app_dir() / "lessons.jsonl", self.settings.league)
+        self.stream_guard = StreamGuard(self.settings.on_stream)  # before any window opens
+        self.browser = TradeBrowser(self)
+        self.notice = Notice()
+        self.exchange = ExchangeStore(app_dir() / "exchange.db")
+        self.sync = ExchangeSync(
+            self.exchange, self.settings.league, LEAGUES, self.prices_changed.emit
+        )
+        self.uniques = UniquePrices(
+            app_dir() / "cache", self.settings.league, self.prices_changed.emit
+        )
+        self.worth = Worth(self.exchange, self.uniques, self.settings.league)
+        self.art = ArtLibrary(app_dir() / "art", self.prices_changed.emit)
+        self.ritual = RitualPrices(self.settings, self.art, self.worth)
+        self.ritual.problem.connect(self.notice.say)
+        self.ritual.settings_changed.connect(self.save)
+        self.overlay = Overlay(self.settings, self.lessons, self.browser, self.sync, self.worth)
+        self.progress = Progress.load(app_dir() / "ritual-guide.json")
+        self.leveling = LevelingGuide(self.settings, Journal(app_dir() / "leveling.json"))
+        self.islands = IslandWatch(self.settings)
+        values = Values(self.worth)
+        self.guide = GuideWindow(
+            self.settings, self.browser, self.worth, self.progress, self.leveling, self.set, self.islands, values
+        )
+        self.pinned = PinnedList(
+            self.settings, self.progress, lambda: self.leveling.active or self.islands.active
+        )
+        self.hints = ExpeditionHints(self.settings, self.islands, values, lambda: self.leveling.active)
+        self.leveling_overlay = LevelingOverlay(self.settings, self.leveling)
+        self.left_behind = LeftBehind(self.settings, self.leveling)
+        self.stream_window = StreamWindow(self.settings)
+        self.sign_in_window: SignInWindow | None = None
+        self.updater = Updater(self.update_changed.emit)
+        self.update_notice = UpdateNotice(self.updater)
+        self.settings_window = SettingsWindow(self)
+        self.overlay_open = self.guide_open = False  # read by the hotkeys' own threads
+        self.hotkeys: dict[str, GlobalHotkey] = {}
+        self.command_keys: list[GlobalHotkey] = []
+        self._clipboard: QMimeData | None = None  # what was there before a chat command
+        self.escape: GlobalHotkey | None = None
+
+        self.overlay.sign_in.connect(self.open_sign_in)
+        self.overlay.open_settings.connect(self.open_settings)
+        self.overlay.closed.connect(self._overlay_closed)
+        self.hotkey_pressed.connect(self.check_hovered)
+        self.guide_pressed.connect(self.toggle_guide)
+        self.next_pressed.connect(self.next_step)
+        self.command_pressed.connect(self.send_command)
+        self.escape_pressed.connect(self._escape)
+        self.prices_changed.connect(self.overlay.prices_updated)
+        self.prices_changed.connect(self.guide.prices_updated)
+        self.guide.closed.connect(self._guide_closed)
+        self.guide.changed.connect(self.pinned.redraw)
+        self.guide.open_settings.connect(lambda: self.open_settings(self.guide.mechanic))
+        self.guide.trade.sign_in.connect(self.open_sign_in)
+        self.pinned.step.connect(self.guide.set_step)
+        self.pinned.finish.connect(self.guide.finish_map)
+        self.pinned.unpin.connect(self.unpin)
+        self.pinned.moved.connect(self.save)
+        self.leveling_overlay.moved.connect(self.save)
+        self.hints.moved.connect(self.save)
+        self.islands.changed.connect(self.guide.expedition_changed)
+        self.prices_changed.connect(self.hints.redraw)
+        self.leveling_overlay.step.connect(
+            lambda key, on: self.leveling.set_step(self.leveling.run, key, on)
+        )
+        self._make_tray()
+        self.update_changed.connect(self._update_changed)
+
+        problems = [self._start_hotkey(name) for name in HOTKEYS]
+        problems.append(self._start_commands())
+        problem = next(filter(None, problems), "")
+        if problem:
+            self.settings_window.say(problem)
+            self.settings_window.show()
+        else:
+            ready = (f"{APP_NAME} is ready. {self.settings.hotkey} checks prices and "
+                     f"{self.settings.guide_key} opens the guides.")  # fmt: skip
+            if self.settings.exp_hints and not self.settings.log_told:
+                ready += ("\nIt reads the game's log to show hints on Expedition islands. "
+                          "You can turn that off in the settings.")  # fmt: skip
+                self.set("log_told", True)
+            self.notice.say(ready)
+        QTimer.singleShot(0, game_data)  # load early so the first check is quick
+        for thread in (self.sync, self.uniques, self.art, self.updater):
+            thread.start()
+        if self.settings.stream_window:
+            self.stream_window.start()
+
+    def _make_tray(self) -> None:
+        self.tray = QSystemTrayIcon(app_icon(), self)
+        self.tray.setToolTip(APP_NAME)
+        self.menu = QMenu()
+        self.update_entry = QAction("", self.menu)
+        self.update_entry.triggered.connect(self.install_update)
+        self.update_entry.setVisible(False)
+        self.menu.addAction(self.update_entry)
+        for text, action in (
+            ("Guides", self.toggle_guide),
+            ("Settings", self.open_settings),
+            ("Sign in to the trade site", self.open_sign_in),
+            ("Quit", self.quit),
+        ):
+            entry = QAction(text, self.menu)
+            entry.triggered.connect(lambda _checked=False, action=action: action())
+            self.menu.addAction(entry)
+        self.tray.setContextMenu(self.menu)
+        self.tray.activated.connect(
+            lambda reason: self.open_settings()
+            if reason == QSystemTrayIcon.ActivationReason.DoubleClick
+            else None
+        )
+        self.tray.show()
+
+    # -------------------------------------------------------- updates
+
+    def _update_changed(self) -> None:
+        found = self.updater.state == updates.FOUND
+        self.update_entry.setText(f"Update to {self.updater.version}")
+        self.update_entry.setVisible(found)
+        self.update_notice.refresh()
+        self.settings_window.update_changed()
+        if self.updater.state == updates.READY:
+            self.quit()  # Velopack is waiting for it, and starts the new version
+
+    def install_update(self) -> None:
+        self.updater.install()
+        self._update_changed()
+
+    # ------------------------------------------------------- settings
+
+    def set(self, name: str, value) -> None:
+        if value == "" or value is None:
+            return
+        setattr(self.settings, name, value)
+        if name == "league":
+            self.lessons.set_league(value)
+            self.sync.set_league(value)
+            self.uniques.set_league(value)
+            self.worth.league = value
+            self.ritual.clear()
+        elif name == "on_stream":
+            self.stream_guard.set_visible(value)
+        elif name == "stream_window":
+            self.stream_window.start() if value else self.stream_window.stop()
+        elif name == "stream_solid":
+            self.stream_window.update()
+        elif name == "pin_read_only":
+            self.pinned.set_read_only(value)
+        elif name == "level_read_only":
+            self.leveling_overlay.set_read_only(value)
+        elif name == "level_on":
+            self.leveling.start() if value else self.leveling.stop()
+        elif name == "exp_hints":
+            self.islands.start() if value else self.islands.stop()
+        elif name == "exp_read_only":
+            self.hints.set_read_only(value)
+        if name.startswith("exp_"):
+            self.hints.redraw()
+            self.guide.expedition_changed()
+        if name.startswith("level_"):
+            self.leveling.refresh()
+        self.save()
+
+    def save(self) -> None:
+        try:
+            self.settings.save()
+        except OSError as error:
+            self.settings_window.say(f"Settings couldn't be saved: {error}")
+
+    def open_settings(self, tab: str = "") -> None:
+        self.overlay.dismiss(return_focus=False)
+        self.guide.dismiss(return_focus=False)
+        if tab:
+            self.settings_window.show_tab(tab)
+        else:
+            self.settings_window.redraw()  # lessons or prices may have changed
+        self.settings_window.show()
+        self.settings_window.raise_()
+        self.settings_window.activateWindow()
+
+    def open_sign_in(self) -> None:
+        self.overlay.dismiss(return_focus=False)
+        self.guide.dismiss(return_focus=False)
+        if self.sign_in_window is None:
+            self.sign_in_window = SignInWindow(self.browser)
+        self.sign_in_window.open()
+
+    def restart(self) -> None:
+        """Start a new copy. It asks this one to quit, as running start.bat again does."""
+        how = [] if is_built() else ["-m", "poe2_companion"]
+        if not QProcess.startDetached(sys.executable, how, str(project_folder())):
+            self.settings_window.say("It couldn't restart by itself. Close it from its tray icon, then start it again.")
+
+    def _start_hotkey(self, name: str) -> str:
+        """Returns a problem to show, or an empty string."""
+        action, when = {
+            "hotkey": (self.hotkey_pressed.emit, lambda: self.overlay_open or game_is_focused()),
+            "guide_key": (
+                self.guide_pressed.emit,
+                lambda: self.guide_open or self.overlay_open or game_is_focused(),
+            ),
+            "next_key": (
+                self.next_pressed.emit,
+                lambda: (self.leveling.active or self.progress.pinned and not self.islands.active)
+                and game_is_focused(),
+            ),
+        }[name]
+        try:
+            hotkey = GlobalHotkey(getattr(self.settings, name), action, when=when)
+            hotkey.start()
+        except HotkeyError as error:
+            return str(error)
+        self.hotkeys[name] = hotkey
+        return ""
+
+    def change_hotkey(self, name: str, text: str) -> str:
+        """Returns a problem to show, or an empty string."""
+        previous = getattr(self.settings, name)
+        if text == previous and name in self.hotkeys:
+            return ""
+        problem = self._refuse_key(text, name)
+        if problem:
+            return problem
+        if name in self.hotkeys:
+            self.hotkeys.pop(name).stop()
+        setattr(self.settings, name, text)
+        problem = self._start_hotkey(name)
+        if problem:
+            setattr(self.settings, name, previous)
+            self._start_hotkey(name)
+            return problem
+        self.set(name, text)
+        self.pinned.redraw()
+        self.leveling.refresh()
+        return ""
+
+    def _refuse_key(self, text: str, own: str | int) -> str:
+        """Why these keys can't be used, or an empty string. Own is what they are for."""
+        for other, title in HOTKEYS.items():
+            if other != own and getattr(self.settings, other).lower() == text.lower():
+                return f'{text} is already used for "{title}".'
+        for index, (key, command) in enumerate(self.settings.commands):
+            if index != own and key.lower() == text.lower():
+                return f"{text} is already used for {command}."
+        if "That key" in text:
+            return "Use a letter, a number, or F1 to F12."
+        try:
+            parse_hotkey(text)
+        except HotkeyError as error:
+            return str(error)
+        return ""
+
+    # -------------------------------------------------- chat commands
+
+    def _start_commands(self) -> str:
+        for hotkey in self.command_keys:
+            hotkey.stop()
+        self.command_keys = []
+        problem = ""
+        for key, command in self.settings.commands:
+            try:
+                hotkey = GlobalHotkey(
+                    key, lambda command=command: self.command_pressed.emit(command), when=game_is_focused
+                )
+                hotkey.start()
+                self.command_keys.append(hotkey)
+            except HotkeyError as error:
+                problem = str(error)
+        return problem
+
+    def change_command(self, index: int, key: str, command: str) -> str:
+        """Returns a problem to show, or an empty string."""
+        command = command.strip()
+        if not command.startswith("/") or len(command) < 2 or not command.isprintable():
+            return "A chat command starts with a slash, such as /hideout."
+        problem = self._refuse_key(key, index)
+        if problem:
+            return problem
+        rows = [list(row) for row in self.settings.commands]
+        rows[index:index + 1] = [[key, command]]
+        self.set("commands", rows)
+        return self._start_commands()
+
+    def reset_commands(self, rows: list) -> None:
+        self.set("commands", rows)
+        self._start_commands()
+
+    def remove_command(self, index: int) -> None:
+        self.set("commands", [row for place, row in enumerate(self.settings.commands) if place != index])
+        self._start_commands()
+
+    def send_command(self, command: str) -> None:
+        """One key press types one command, as if the player did."""
+        clipboard = QGuiApplication.clipboard()
+        if self._clipboard is None:
+            before, kept = clipboard.mimeData(), QMimeData()
+            for kind in before.formats() if before else ():
+                kept.setData(kind, before.data(kind))
+            self._clipboard = kept
+            QTimer.singleShot(600, self._restore_clipboard)  # once the game has pasted it
+        clipboard.setText(command)
+        send_chat_command()
+
+    def _restore_clipboard(self) -> None:
+        kept, self._clipboard = self._clipboard, None
+        if kept is not None:
+            QGuiApplication.clipboard().setMimeData(kept)
+
+    # ---------------------------------------------------------- guide
+
+    def next_step(self) -> None:
+        if self.leveling.active:
+            self.leveling.next_step()
+        else:
+            self.guide.next_step()
+
+    def toggle_guide(self) -> None:
+        if self.guide.isVisible():
+            self.guide.dismiss()
+            return
+        game = foreground_window() if game_is_focused() else 0
+        if self.overlay.isVisible():
+            game = self.overlay.game_window
+            self.overlay.dismiss(return_focus=False)
+        if game:
+            release_held_keys()  # before the guide takes the focus
+        self.settings_window.hide()
+        self.guide.open(game)
+        self.guide_open = True
+        self._take_escape()
+
+    def _guide_closed(self) -> None:
+        self.guide_open = False
+        self._release_escape()
+
+    def _escape(self) -> None:
+        popup = QApplication.activePopupWidget()
+        if popup is not None:  # an open list
+            popup.close()
+            return
+        if self.guide.isVisible():
+            self.guide.step_back()
+        else:
+            self.overlay.dismiss()
+
+    def unpin(self) -> None:
+        self.progress.pinned = False
+        self.progress.save()
+
+    def guide_start_over(self) -> None:
+        self.progress.start_over()
+        self.progress.save()
+        self.pinned.redraw()
+
+    # ---------------------------------------------------- price check
+
+    def check_hovered(self) -> None:
+        if self.overlay.isVisible():
+            self.overlay.dismiss()
+            return
+        if not game_is_focused():
+            return
+        self.overlay.game_window = foreground_window()
+        if not copy_hovered_item():
+            self.ritual.scan()  # no item there, so it's for the Ritual window
+            return
+        release_held_keys()  # before the overlay takes the focus
+        problem = self.check_text(QGuiApplication.clipboard().text())
+        if problem:
+            self.notice.say(problem)
+
+    def check_text(self, text: str) -> str:
+        """Returns a problem to show, or an empty string."""
+        try:
+            item = parse_item(text)
+        except NotAnItem as error:
+            return str(error)
+        self.guide.dismiss(return_focus=False)
+        self.overlay.show_item(item)
+        self.learn_price(item)  # listings show their price, so each check can teach
+        self.overlay_open = True
+        self._take_escape()
+        return ""
+
+    def _take_escape(self) -> None:
+        """Esc closes the overlay instead of opening the game's menu."""
+        if self.escape is None:
+            try:
+                escape = GlobalHotkey("Esc", self.escape_pressed.emit)
+                escape.start()
+                self.escape = escape
+            except HotkeyError:
+                pass  # the Close button still works
+
+    def _overlay_closed(self) -> None:
+        self.overlay_open = False
+        self._release_escape()
+
+    def _release_escape(self) -> None:
+        if self.overlay_open or self.guide_open:
+            return  # still needed, or needed again
+        if self.escape is not None and self.escape.is_held:
+            # Still pressed. Letting go now would open the game's menu.
+            QTimer.singleShot(30, self._release_escape)
+            return
+        if self.escape is not None:
+            self.escape.stop()
+            self.escape = None
+
+    # ------------------------------------------------------- learning
+
+    def learn_price(self, item: Item) -> bool:
+        rates = self.worth.rates()
+        if not item.price or item.price[1] not in rates:
+            return False
+        rows = build_filters(item, self.settings.percent)
+        if not smart.suggest(item, rows, self.lessons):
+            return False
+        divine = item.price[0] * rates[item.price[1]]
+        return self.lessons.learn_price(
+            smart.slot_name(item), smart.item_refs(item, rows), round(divine, 4)
+        )
+
+    def quit(self) -> None:
+        self.overlay_open = self.guide_open = False
+        if self.escape is not None:
+            self.escape.stop()
+            self.escape = None
+        for hotkey in self.hotkeys.values():
+            hotkey.stop()
+        for hotkey in self.command_keys:
+            hotkey.stop()
+        for thread in (self.sync, self.uniques, self.art, self.ritual, self.pinned,
+                       self.leveling, self.leveling_overlay, self.left_behind, self.islands, self.hints,
+                       self.stream_window, self.updater, self.update_notice):  # fmt: skip
+            thread.stop()
+        self.tray.hide()
+        # Pages must go before the profile they belong to.
+        self.overlay.page.deleteLater()
+        self.guide.trade.page.deleteLater()
+        if self.sign_in_window is not None:
+            self.sign_in_window.page.deleteLater()
+        QTimer.singleShot(100, QApplication.quit)
+
+
+def start_log() -> None:
+    """Notes what the app does, for finding problems. Never item text."""
+    folder = log_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(
+            folder / "companion.log", maxBytes=200_000, backupCount=1, encoding="utf-8"
+        )
+    except OSError:
+        return
+    logging.basicConfig(
+        handlers=[handler], level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    sys.excepthook = lambda *error: logging.critical("Unexpected error", exc_info=error)
+    logging.info("Started %s%s on Python %s, %s", __version__, " (built)" if is_built() else "", sys.version.split()[0], sys.platform)
+
+
+def close_other_copy() -> None:
+    """Ask a copy that's already running to quit, so this one can take over."""
+    socket = QLocalSocket()
+    socket.connectToServer(CHANNEL)
+    if socket.waitForConnected(500):
+        socket.waitForDisconnected(3000)
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    settings = Settings.load()
+    set_scale(settings.scale)  # before any window is made
+    load_look(app)
+    app.setWindowIcon(app_icon())
+    app.setQuitOnLastWindowClosed(False)  # it lives in the tray
+    app_dir().mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(app_dir() / "running.lock"))
+    if not lock.tryLock(100):
+        close_other_copy()
+        if not lock.tryLock(6000):
+            QMessageBox.information(
+                None, APP_NAME,
+                f"An older {APP_NAME} is still running. Right-click its icon near the clock, "
+                "choose Quit, then start it again.",
+            )  # fmt: skip
+            return 0
+    start_log()
+    logging.info("Streams and screenshots %s the app", "show" if settings.on_stream else "leave out")
+    companion = Companion(settings)
+    server = QLocalServer()
+    QLocalServer.removeServer(CHANNEL)
+    server.listen(CHANNEL)
+    server.newConnection.connect(companion.quit)  # a newer copy is starting
+    return app.exec()

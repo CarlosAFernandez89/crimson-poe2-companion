@@ -1,0 +1,273 @@
+# Crimson PoE2 Companion
+
+A helper for Path of Exile 2. It checks prices on the official
+trade site and shows what Ritual rewards are worth.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## Install it
+
+1. Download **Setup.exe** from the
+   [newest release](https://github.com/CarlosAFernandez89/crimson-poe2-companion/releases/latest)
+   and run it. Windows may warn about an unknown publisher, because the installer isn't signed.
+   Choose **More info**, then **Run anyway**.
+2. The app has no main window. It sits in the system tray, by the clock. Right-click its icon
+   for settings or to quit.
+
+It looks for a new version when it starts and every 30 minutes after that. When there is one,
+a notice appears in the corner. Nothing is installed until you choose **Update**, which
+restarts the app. Your settings are in `%LOCALAPPDATA%\poe2-companion` and stay, also when you
+uninstall it. The `logs` folder there notes any problems.
+
+### From the source
+
+Install Python 3.11 or newer from python.org and double-click `start.bat`. The first run
+downloads what it needs. Running it again replaces the copy that's running. `build.cmd` makes
+the program without an installer. Copies made this way don't update themselves.
+
+## Check a price
+
+1. Set PoE 2 to Windowed Fullscreen, or the overlay can't appear over it.
+2. The first time, choose **Sign in to the trade site** from the tray icon.
+3. Hover over an item in game and press **Ctrl+D**. The overlay ticks the mods
+   that matter on the left and shows the live trade site on the right.
+4. To refine it, pick another build under **Best for**, tick other mods, or type or
+   scroll to change a number. Then press Enter or choose **Search again**. If
+   nobody sells one like it, the overlay offers ways to loosen the search.
+5. To look for something your item doesn't have, choose **Add prefix** or **Add suffix**.
+   The list holds what that base can have, with the best tier. Type to search it. An empty
+   box means any roll, and the cross removes the mod again.
+6. Click outside the overlay or press **Esc** to go back to the game. Until then
+   your mouse and keyboard only affect the overlay.
+
+A **unique** opens in a small window with its price from poe.ninja, without asking the
+trade site. That price is for any rolls. To compare your own rolls, tick them and press
+**Search the trade site** or Enter.
+
+Ctrl+D is only taken while PoE 2 is in front, so it still works in other
+programs. Close Exiled Exchange 2 first if you use it, because it also uses
+Ctrl+D.
+
+## Currency, omens and lineage gems
+
+Anything the in-game Currency Exchange trades shows its price instead of
+listings: the average for the last full hour, what your stack is worth, and a
+graph of the past 24 hours or 3 days. Trade site listings are never used for
+these, because most are bait.
+
+Prices come from GGG's public exchange feed. The app downloads them itself when
+it starts (3 days is about 17 MB the first time), then one file each hour while
+it runs. It fills in missed hours the next time it starts. The feed has nothing
+for the hour in progress, so check the in-game exchange before an expensive trade.
+
+- **Price is swinging** means it moved 15% or more within 6 hours.
+- **Few of these sell** means fewer than 10 were traded in the past day.
+- Trades more than a third away from the hour's average are left out of the
+  shaded range, because one odd trade says nothing about the price.
+
+## Ritual rewards
+
+Open the Favours window at an altar, then press **Ctrl+D** with the mouse away from any
+item. Prices appear in about a second. After a reroll the new prices appear by
+themselves, about a second and a half later, because the game needs a moment to show the
+new rewards. If they weren't there yet, the app says so and waits longer from then on. Each reward gets its price in divine, chaos or exalted, whichever fits.
+Esc or closing the window hides them.
+
+The settings also have a button you can keep over the game.
+
+- A **gold frame** marks the most valuable reward, and a **red frame** the others
+  worth your minimum. Set the minimum in the settings.
+- **?** means it wasn't recognized, or too few sell to trust a price.
+- Rewards your item filter dims get no price. You can turn that off.
+- Prices are for one item. Multiply for a stack.
+- Uniques get the price of the normal version. Look closer if the base starts
+  with Runeforged or Runemastered.
+- To see a reward's own rolls, hover over it and press Ctrl+D.
+
+Prices come from what's already on your computer, so there's nothing to wait for but the picture check.
+Omens and currency use the exchange feed, uniques use poe.ninja, and both refresh
+every hour. The first start downloads about 15 MB of official item pictures, which
+the app compares with the screen to recognize rewards.
+
+### Item filter in the Ritual window
+
+The game can dim rewards your filter hides, but has no option for it. The **Ritual**
+tab of the settings shows how to change it by hand. **Change it for me** runs `scripts/ritual-filter.ps1`, a small Windows script, after a warning about
+GGG's rules. You can also double-click `scripts/ritual-filter.cmd` without the app.
+
+## Guides
+
+Press **Ctrl+G** in game to open or close the guides. Pick **Leveling**, **Ritual** or
+**Expedition** at the top.
+
+### Leveling
+
+Turn it on in the guides window or the settings. An overlay then shows the steps for the
+zone you're in and goes away once you reach maps. It follows the game's own log file:
+
+- **Zones, level-ups and passive points** are logged, so those steps tick themselves.
+  Steps you leave behind are ticked as you move on.
+- **Resistances, spirit, life and mana** aren't logged, so it asks. **Ctrl+N** says you
+  have it, and otherwise ticks the next step.
+- **Conversations** tick themselves if the game's option to output dialogue to chat is on.
+
+If you leave a zone without a permanent reward, a warning shows up a minute later. **Check
+for missing rewards** in the guide lists what a character lacks and how to get it, and
+**Show me where to go** puts that on the game.
+
+**Alt leveling** is remembered for each character. The steps an alt doesn't need are
+hidden or shown in blue. The log only names a character when it levels up or dies, so
+after logging in the app guesses who it is until then, and corrects itself.
+
+Progress is kept in `%LOCALAPPDATA%\poe2-companion\leveling.json`. The steps come from
+[domistae's leveling guide](https://github.com/domistae/poe2-leveling) (MIT License).
+
+### Ritual
+
+- **Tablets:** pick what you farm, or build your own three tablets. Each attribute has
+  the lowest roll you'd accept. **Find it** opens the live trade site next to your
+  choices. **Copy stash search** gives text for the game's own search box, which then
+  lights up matching tablets. The row below adds up all three.
+  **Find them in your stash** has two more: any tablet with something you need, and
+  waystones with your lowest tier and pack size. The waystones are also under **Each map**.
+- **Atlas:** the passives to take. GGG has no way for apps to read your PoE 2 Atlas, so
+  tick them yourself, or choose **I have them all**.
+- **The chain:** how a Head of the King chain works, with its current price.
+- **Each map:** the steps, a map counter, and how many uses your tablets have left.
+- **What to buy:** the belts, then the dearest omens Ritual offers, if
+  they're worth at least your minimum.
+- **Ritual types:** the hazards, and which uniques each type favors.
+
+**Pin checklist** leaves the steps on the game while you play. Clicks go through it,
+and **Ctrl+N** ticks the next step. After the last one it starts the next map. The
+settings can make it clickable instead, and then you can also drag it.
+
+Your ticks and tablets are kept in `%LOCALAPPDATA%\poe2-companion\ritual-guide.json`.
+
+### Expedition
+
+Hints open by themselves when you enter a Grand Expedition, and go away when you leave.
+They show which runes to pass on, which lit runes to stop for and what's special on that
+island. The app knows the island from the game's log file. Expeditions on normal maps
+aren't logged, so there are no hints there. The switch is at the top of the guide and in
+the settings, which also choose what the hints show.
+
+- **Remnants:** pick the rune that's lit, its slot and the size, and see what you can pick,
+  the runes you'd fight and what it's worth. The list below has every start worth a divine
+  or more. "about" means too few sell for a live price, so it's one from December 2026.
+- **Runes:** what each one does and whether to pass it on. Tick the ones your build can't
+  do and they turn red everywhere.
+- **Each island:** the steps, for farming Remnants or chests.
+- **Islands:** how to get 8 or more slots, good modifiers, and where each rumour leads.
+- **Setup:** waystones, tablets, Atlas Masters and Expedition passives. **Find these
+  tablets** opens the live trade site for Irradiated Tablets.
+  **Find them in your stash** has searches for waystones and for Irradiated Tablets.
+
+## Chat commands
+
+In the **General** tab of the settings, give a key to any chat command. **F5** is
+`/hideout` to start with. The app opens the chat, pastes the command and sends it, then
+puts back what was on your clipboard. If you were typing a message, that one gets sent, so
+finish it first.
+
+## Streaming
+
+**In OBS:** turn on **Overlay window for OBS** in the General settings and follow the steps
+there. It adds a see-through window named **Crimson PoE2 overlay**, exactly as big as the
+game, with a live copy of whatever the app shows. Add it as a Window Capture on top of your
+game. It stays behind the game, so you never see it. The settings and the sign-in window
+are never in it.
+
+**In Discord:** share your whole screen, or OBS's projector window. Sharing only the game
+leaves the overlay out, because it's a window of its own.
+
+**Show on streams and in screenshots** is on to start with, for when you share your whole
+screen.
+
+Turn it off and only you see the app, whatever you share, except in the window for OBS. It then also stays out of
+your own screenshots. This needs Windows 10 version 2004 or newer.
+
+## How it picks mods
+
+It sorts each mod by what it affects (spell, attack, minion, crit and so on),
+then finds every good mod that one popular build type wants together. There's no
+limit: a fully rolled item is searched as one. The starting builds are in `poe2_companion/data/meta.json`.
+
+It learns in two ways:
+
+- **Your changes.** When you change the ticked mods and search, it remembers.
+  Searching without changes teaches nothing, so it can't just agree with itself.
+- **Listing prices.** Copy listings on the trade site, paste them into the
+  settings window and choose **Learn from prices**. Pricing starts to count after four
+  priced items for a slot. Items you check in game that show a price also count.
+
+Lessons lose half their weight every 14 days, and count for a quarter in a new
+league. **What it has learned** shows them and can erase them. They're stored
+in `%LOCALAPPDATA%\poe2-companion\lessons.jsonl`.
+
+## Notes
+
+The right side is the official trade page itself, with its header and filters
+hidden. The app only asks the page whether it found any listings. It never reads
+the items or prices. The app's sign-in is separate from your
+browser's.
+
+If PoE 2 runs as administrator, start this app as administrator too, or the
+hotkey can't reach the game. Item text must come from an English game client.
+
+## How it stays within GGG's rules
+
+- One key press copies one item and reads the clipboard once.
+- One press reads the screen at most once: Ctrl+D, the reroll button, or **Price
+  rewards**. GGG's rule talks about key presses, so counting clicks is this app's
+  reading of it.
+- To notice the reroll click it checks the mouse and Esc while the game is in front. It
+  never watches the screen, reads game memory or clicks for you.
+- One key press sends one chat command.
+- With the leveling guide or the Expedition hints on, it reads the game's log, Client.txt.
+  It uses it only to know where your characters are, and nothing leaves your PC. GGG allows
+  this if you know about it. The hints are on to start with, and the app says so once.
+- The app doesn't change the game's files. Only the optional filter script does, and
+  that may break GGG's rules, so it warns first.
+- It doesn't call the trade site's internal API, which GGG's developer
+  documentation doesn't permit. It shows the real trade page instead.
+- Prices for uniques come from poe.ninja's documented API, once an hour.
+- To find updates it asks GitHub for the newest version. It sends nothing about you.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `poe2_companion/itemparser.py` | Reads copied item text and matches mods to trade filters |
+| `poe2_companion/trade.py` | Picks default filters and builds the trade link |
+| `poe2_companion/smart.py` | Suggests mods and learns from your checks |
+| `poe2_companion/ritual.py`, `art.py` | Recognize Ritual rewards from their pictures |
+| `poe2_companion/ritual_view.py`, `worth.py` | Price button, labels and what a reward is worth |
+| `poe2_companion/ninja.py` | Prices of uniques |
+| `poe2_companion/web.py` | Downloads, through curl when Python can't connect |
+| `poe2_companion/ritual_guide.py`, `guide.py` | What the Ritual guide knows, and the guides' windows |
+| `poe2_companion/leveling.py`, `leveling_view.py` | The leveling guide, and its overlay and pages |
+| `poe2_companion/stash.py`, `stash_view.py` | Searches for the stash's own search box |
+| `poe2_companion/expedition.py`, `expedition_view.py` | What the Expedition guide knows, and its hints and pages |
+| `poe2_companion/game_log.py` | Follows the game's log |
+| `poe2_companion/panels.py` | What windows over the game share, and the trade site inside them |
+| `poe2_companion/stream_window.py` | The see-through window for OBS |
+| `poe2_companion/updates.py`, `update_view.py` | Look for new versions, and the notice about them |
+| `build.cmd`, `tools/build.py` | Make the program that runs without Python |
+| `.github/workflows/release.yml` | Tests every change, and builds and publishes new versions |
+| `poe2_companion/settings_window.py` | The settings, one tab per guide |
+| `poe2_companion/filter_help.py`, `scripts/` | Item filter in the Ritual window |
+| `poe2_companion/winhotkey.py` | Hotkey and item copy on Windows |
+| `poe2_companion/app.py` | Price check, tray icon and hotkeys |
+| `poe2_companion/exchange.py`, `quote.py`, `currency_view.py` | Currency Exchange prices and their view |
+| `poe2_companion/data/compact.js` | Hides everything but the listings on the trade page |
+| `tools/update_data.py` | Refreshes item and mod data after a patch |
+
+Run the tests with `python -m unittest discover tests`.
+
+To publish a version, raise the number in `poe2_companion/__init__.py`, describe it in
+`CHANGELOG.md` and push to `main`. GitHub does the rest.
+
+## Next
+
+1. Guides for more mechanics

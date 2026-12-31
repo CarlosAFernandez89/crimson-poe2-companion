@@ -1,0 +1,141 @@
+name: Build and release
+
+# Every change is tested. A change on main with a new version number is also built and
+# published, and installed copies offer it as an update.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  PYTHON: "3.14"
+  VPK: "1.2.161" # the same as velopack in requirements.txt
+  APP: CrimsonPoE2Companion
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+          cache: pip
+      - run: python -m pip install -q -r requirements.txt
+      - name: Tests
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m unittest discover tests 2>&1 | tee tests.txt
+          result=${PIPESTATUS[0]}
+          if [ "$result" != 0 ]; then
+            grep -A 25 -E '^(FAIL|ERROR)' tests.txt | head -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g;s/^/::error title=Tests::/'
+          fi
+          exit "$result"
+      - id: version
+        name: Is this version new?
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python -c "import poe2_companion as p; print(p.__version__)")
+          new=true
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then new=false; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.test.outputs.new == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      REPOSITORY: https://github.com/${{ github.repository }}
+      TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+          cache: pip
+      - run: python -m pip install -q -r requirements.txt pyinstaller==6.22.3
+      - run: dotnet tool install -g vpk --version $env:VPK
+      - name: Build the program
+        run: |
+          python tools/notes.py > notes.md
+          if ($LASTEXITCODE) { exit 1 }
+          python tools/build.py
+
+      - name: Open the program
+        run: |
+          $run = Start-Process "dist\$env:APP\$env:APP.exe" --check -PassThru
+          if (-not $run.WaitForExit(120000)) { $run.Kill(); Write-Output "::error title=Program::It didn't close"; $bad = $true }
+          $log = "$env:LOCALAPPDATA\poe2-companion\logs\companion.log"
+          if (Test-Path $log) { Get-Content $log }
+          if ($run.ExitCode -or -not (Test-Path $log) -or (Select-String -Quiet CRITICAL $log)) {
+            $text = if (Test-Path $log) { (Get-Content $log -Tail 40) -join '%0A' } else { "No log" }
+            Write-Output "::error title=Program::Exit code $($run.ExitCode)%0A$text"
+            $bad = $true
+          }
+          if ($bad) { exit 1 }
+
+      - name: Make the installer
+        run: |
+          vpk download github --repoUrl $env:REPOSITORY --token $env:TOKEN
+          $global:LASTEXITCODE = 0 # there's nothing to download the first time
+          vpk pack --packId $env:APP --packVersion $env:VERSION --packDir "dist\$env:APP" --mainExe "$env:APP.exe" `
+            --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --icon tools\app.ico `
+            --releaseNotes notes.md --noPortable
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem Releases | Select-Object Name, Length
+
+      - name: Install it and update it
+        run: |
+          # The same program under a higher number stands in for the next version.
+          Copy-Item Releases Next -Recurse
+          vpk pack --packId $env:APP --packVersion 99.0.0 --packDir "dist\$env:APP" --mainExe "$env:APP.exe" `
+            --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --outputDir Next --noPortable --noInst
+          if ($LASTEXITCODE) { exit 1 }
+          $setup = Get-ChildItem Releases -Filter *Setup.exe | Select-Object -First 1
+          $run = Start-Process $setup.FullName --silent -PassThru
+          if (-not $run.WaitForExit(300000)) { Write-Output "::error title=Installer::It didn't finish"; exit 1 }
+          $home_ = "$env:LOCALAPPDATA\$env:APP\current"
+          if (-not (Test-Path "$home_\$env:APP.exe")) { Write-Output "::error title=Installer::Nothing was installed"; exit 1 }
+          Start-Sleep 5
+          Get-Process $env:APP -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          $run = Start-Process "$home_\$env:APP.exe" -ArgumentList '--update-from', (Resolve-Path Next).Path -PassThru
+          if (-not $run.WaitForExit(300000) -or $run.ExitCode) { Write-Output "::error title=Update::It failed with $($run.ExitCode)"; exit 1 }
+          foreach ($wait in 1..60) {
+            Start-Sleep 3
+            if (Select-String -Quiet '99\.0\.0' "$home_\sq.version" -ErrorAction SilentlyContinue) { $updated = $true; break }
+          }
+          if (-not $updated) { Write-Output "::error title=Update::The new version wasn't installed"; exit 1 }
+          Start-Sleep 10
+          if (-not (Get-Process $env:APP -ErrorAction SilentlyContinue)) { Write-Output "::error title=Update::It didn't start again"; exit 1 }
+          Get-Process $env:APP | Stop-Process -Force
+          Write-Output "::notice title=Update::Installed $env:VERSION, updated it and it started again"
+
+      - name: Publish
+        run: |
+          vpk upload github --repoUrl $env:REPOSITORY --token $env:TOKEN --publish --tag "v$env:VERSION" `
+            --releaseName "Crimson PoE2 Companion $env:VERSION" --targetCommitish $env:GITHUB_SHA

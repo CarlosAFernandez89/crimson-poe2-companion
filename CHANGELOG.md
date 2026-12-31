@@ -1,0 +1,11 @@
+# What's new
+
+The app shows these notes with each update. A new version here and in
+`poe2_companion/__init__.py` makes GitHub build and publish it.
+
+## 0.7.0
+
+- The app has an installer and keeps itself up to date. It tells you when a new version is
+  out, and one click installs it.
+- Ritual and Expedition guides: searches that find good waystones and tablets in your own stash.
+- A see-through overlay window for OBS.
