@@ -3,6 +3,11 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.7.5
+
+- Price check: a **Magic item** switch finds blue items with the same base and the same one or
+  two good mods, to craft on. Blue gear opens with it on.
+
 ## 0.7.4
 
 - Price check: a **Base item** switch finds white items to craft on. It searches by name, item

@@ -17,8 +17,10 @@ from poe2_companion.trade import (  # noqa: E402
     SearchOptions,
     build_base_filters,
     build_filters,
+    build_magic_filters,
     can_add,
     can_search_base,
+    can_search_magic,
     build_query,
     search_url,
 )
@@ -223,7 +225,7 @@ class ItemTests(unittest.TestCase):
 
 def base_query(text):
     item = parse_item(text)
-    return build_query(item, build_base_filters(item), SearchOptions("L", base_item=True))["query"]
+    return build_query(item, build_base_filters(item), SearchOptions("L", craft="normal"))["query"]
 
 
 def white_bow(level=84, quality=0, sockets=0, flag=""):
@@ -265,6 +267,46 @@ class BaseItemTests(unittest.TestCase):
         self.assertTrue(can_search_base(parse_item(RING)))
         for text in (white_bow(flag="Corrupted"), white_bow(flag="Mirrored"), HEADHUNTER, RITUAL_TABLET, OMEN):
             self.assertFalse(can_search_base(parse_item(text)))
+
+
+def blue_bow(prefix_tier=1, suffix_tier=6, flag=""):
+    return f"""Item Class: Bows
+Rarity: Magic
+Shocking Rider Bow of Ease
+--------
+Physical Damage: 36-61
+Lightning Damage: 5-82
+Attacks per Second: 1.30
+--------
+Item Level: 84
+--------
+{{ Prefix Modifier "Shocking" (Tier: {prefix_tier}) \u2014 Damage, Elemental, Lightning, Attack }}
+Adds 5(1-5) to 82(62-89) Lightning Damage
+{{ Suffix Modifier "of Ease" (Tier: {suffix_tier}) \u2014 Attack, Speed }}
+8(8-10)% increased Attack Speed
+""" + (f"--------\n{flag}\n" if flag else "")
+
+
+class MagicItemTests(unittest.TestCase):
+    def test_same_base_in_blue_with_its_good_mods(self):
+        item = parse_item(blue_bow())
+        rows = build_magic_filters(item)
+        self.assertEqual([row.enabled for row in rows], [True, True, False])
+        query = build_query(item, rows, SearchOptions("L", craft="magic"))["query"]
+        self.assertEqual(query["type"], "Rider Bow")
+        self.assertEqual(query["filters"]["type_filters"]["filters"], {"rarity": {"option": "magic"}, "ilvl": {"min": 82}})
+        self.assertNotIn("equipment_filters", query["filters"])  # the mod itself, not the DPS
+        self.assertEqual(len(query["stats"]), 1 if len(rows[1].trade_ids) == 1 else 2)
+        self.assertEqual(set(stat_ids(query)), set(rows[1].trade_ids))
+
+    def test_both_mods_when_both_are_good(self):
+        rows = build_magic_filters(parse_item(blue_bow(2, 1)))
+        self.assertEqual([row.enabled for row in rows], [True, True, True])
+
+    def test_only_for_blue_gear_that_can_be_crafted(self):
+        self.assertTrue(can_search_magic(parse_item(blue_bow())))
+        for text in (blue_bow(flag="Corrupted"), blue_bow(flag="Unidentified"), white_bow(), RING, RITUAL_TABLET):
+            self.assertFalse(can_search_magic(parse_item(text)))
 
 
 class UrlTests(unittest.TestCase):
