@@ -40,7 +40,7 @@ LINE_SUFFIXES = {
 UNSCALABLE = " \u2014 Unscalable Value"
 FLAGS = {
     "Corrupted": "corrupted",
-    "Twice Corrupted": "corrupted",
+    "Twice Corrupted": "twice corrupted",
     "Mirrored": "mirrored",
     "Sanctified": "sanctified",
     "Fractured Item": "fractured",
@@ -67,6 +67,7 @@ class Mod:
     local: bool = False  # already counted in the weapon or armour numbers
     tier: int | None = None
     affix: str | None = None  # prefix / suffix
+    types: dict[str, list[str]] = field(default_factory=dict)  # trade ids for one type only
 
 
 @dataclass
@@ -88,6 +89,7 @@ class Item:
     flags: set[str] = field(default_factory=set)
     props: dict[str, float] = field(default_factory=dict)
     uses: int | None = None
+    counts: dict[str, int] = field(default_factory=dict)  # mods of each kind, from a detailed copy
     price: tuple[float, str] | None = None  # (amount, currency) when listed
     mods: list[Mod] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
@@ -241,13 +243,28 @@ def _resolve(entry: dict, text: str, kind: str, item: Item) -> tuple[dict, list[
     return None
 
 
+MOD_TYPES = ("fractured", "crafted", "desecrated")
+
+
+def _type_ids(entry: dict, template: str, item: Item, ids: list[str]) -> dict[str, list[str]]:
+    """The same mod, but only as fractured and so on, where the trade site has that."""
+    same = {i.partition(".")[2] for i in ids}
+    found = {}
+    for kind in MOD_TYPES:
+        resolved = _resolve(entry, template, kind, item)
+        # Another stat can share the wording, such as a local one.
+        if resolved and resolved[1] != ids and {i.partition(".")[2] for i in resolved[1]} <= same:
+            found[kind] = resolved[1]
+    return found
+
+
 def match_mod(text: str, kind: str, item: Item, increase: float = 0) -> Mod | None:
     unscalable = text.endswith(UNSCALABLE)
     if unscalable:
         text = text[: -len(UNSCALABLE)]
     # The trade site's "explicit" filters also cover fractured, desecrated and
     # crafted mods, so prefer them and fall back to the special kind.
-    kinds = ["explicit", kind] if kind in ("fractured", "desecrated", "crafted") else [kind]
+    kinds = ["explicit", kind] if kind in MOD_TYPES else [kind]
 
     for template, rolls in _candidates(text):
         entry = game_data().stats.get(template)
@@ -270,6 +287,7 @@ def match_mod(text: str, kind: str, item: Item, increase: float = 0) -> Mod | No
             better=stat.get("better", 1) * (-1 if matcher.get("negate") else 1),
             decimal=bool(stat.get("dp")) or any(roll.decimal for roll in rolls),
             local=str(stat.get("id", "")).startswith("local_"),
+            types=_type_ids(entry, template, item, ids) if kind in ("explicit", *MOD_TYPES) else {},
         )
         if stat["trade"].get("option"):
             mod.option = matcher.get("value")
@@ -361,6 +379,9 @@ def _parse_mod_section(lines: list[str], item: Item, detailed: bool) -> None:
                 blocks[-1][1].append(line)
         for header, body in blocks:
             kind, affix, tier, increase = _parse_header(header)
+            names = {kind, affix, "affix", f"{kind} {affix}"} if affix else {kind}
+            for name in names - {"explicit"}:
+                item.counts[name] = item.counts.get(name, 0) + 1
             body = [_strip_suffix(line) for line in body]
             mods, unmatched = _match_lines(body, kind, item, affix, tier, increase)
             item.mods += mods
@@ -540,6 +561,8 @@ def parse_item(text: str) -> Item:
     for section in body:
         if section[0] in FLAGS:
             item.flags.add(FLAGS[section[0]])
+            if section[0] == "Twice Corrupted":
+                item.flags.add("corrupted")
         elif re.match(r"^(Unidentified|Grants Skill: |Note: )", section[0]):
             continue
         elif section[0].startswith("{") or not _parse_properties(section, item):

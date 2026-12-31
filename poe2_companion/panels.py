@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QGuiApplication, QIcon, QPainter, QPen, QPixmap, QScreen
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -55,6 +57,7 @@ class TradeBrowser(QObject):
         self.profile = QWebEngineProfile("trade", self)
         self.profile.setPersistentStoragePath(str(app_dir() / "browser"))
         self.compact_script = (DATA_DIR / "compact.js").read_text("utf-8")
+        self.values_script = (DATA_DIR / "values.js").read_text("utf-8")
 
     def new_page(self, view: QWebEngineView) -> QWebEnginePage:
         page = QWebEnginePage(self.profile, view)
@@ -313,6 +316,7 @@ class TradePane(QWidget):
         super().__init__()
         self.browser = browser
         self.url = ""
+        self.values: dict | None = None  # currency rates for labels on the listings
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -321,6 +325,7 @@ class TradePane(QWidget):
         top.setSpacing(px(18))
         self.status = label("", wrap=False)
         top.addWidget(self.status, 1)
+        self.top = top
         top.addWidget(button("Sign in", self.sign_in.emit, "link"))
         top.addWidget(button("Open in browser", self.open_in_browser, "link"))
         layout.addLayout(top)
@@ -367,6 +372,11 @@ class TradePane(QWidget):
         self.results.setCurrentWidget(self.view)
         self.page.setUrl(QUrl.fromEncoded(url.encode("ascii")))
 
+    def show_values(self, values: dict | None) -> None:
+        """Label the listings with their worth at these rates, or not at all."""
+        self.values = values
+        self.page.runJavaScript(f"window.poe2CompanionValues && window.poe2CompanionValues({json.dumps(values)})")
+
     def stop(self) -> None:
         self.watch.stop()
         self.page.triggerAction(QWebEnginePage.WebAction.Stop)
@@ -389,6 +399,8 @@ class TradePane(QWidget):
             self.show_instead("The trade site didn't load", "Check your connection, then search again.")
         elif address.host() == "www.pathofexile.com" and address.path().startswith("/trade2/"):
             self.page.runJavaScript(self.browser.compact_script)
+            self.page.runJavaScript(self.browser.values_script)
+            self.show_values(self.values)
             self._empty_answers, self._asks_left = 0, 75  # about 30 seconds
             self.watch.start()
 

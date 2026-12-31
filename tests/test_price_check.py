@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from poe2_companion import smart, trade  # noqa: E402
 from poe2_companion.itemparser import NotAnItem, parse_item  # noqa: E402
 from poe2_companion.trade import (  # noqa: E402
     CannotSearch,
@@ -234,6 +235,112 @@ def white_bow(level=84, quality=0, sockets=0, flag=""):
     parts += ["Sockets: " + "S " * sockets] if sockets else []
     parts += [f"Item Level: {level}"] + ([flag] if flag else [])
     return "\n--------\n".join(parts)
+
+
+FRACTURED_RING = """Item Class: Rings
+Rarity: Rare
+Rune Loop
+Prismatic Ring
+--------
+Item Level: 79
+--------
+{ Fractured Prefix Modifier "A" (Tier: LIFE) }
++100(90-100) to maximum Life (fractured)
+{ Desecrated Prefix Modifier "B" (Tier: 3) }
++30(25-35) to maximum Life (desecrated)
+{ Suffix Modifier "C" (Tier: 1) }
++45(41-45)% to Fire Resistance
+{ Fractured Suffix Modifier "D" (Tier: 2) }
++38(36-40)% to Cold Resistance (fractured)
+--------
+Fractured Item
+"""
+
+
+class ModTypeTests(unittest.TestCase):
+    def rows(self, tier):
+        item = parse_item(FRACTURED_RING.replace("LIFE", str(tier)))
+        rows = build_filters(item)
+        smart.apply(item, rows, smart.suggest(item, rows)[0])
+        return {row.label: row for row in rows}
+
+    def test_a_fractured_mod_keeps_its_own_row(self):
+        rows = self.rows(1)
+        life, other = rows["+100 to maximum Life"], rows["+30 to maximum Life"]
+        self.assertEqual((life.type, life.searched_ids), ("fractured", ["fractured.stat_3299347043"]))
+        self.assertEqual((other.type, other.searched_ids), ("", ["explicit.stat_3299347043"]))
+        self.assertEqual(set(other.types), {"fractured", "crafted", "desecrated"})
+        cold, total = rows["+38% to Cold Resistance"], rows["Total elemental resistance"]
+        self.assertTrue(cold.enabled and life.enabled)
+        self.assertEqual((cold.type, total.value), ("fractured", 83))
+
+    def test_a_poor_one_is_not_ticked(self):
+        self.assertFalse(self.rows(6)["+100 to maximum Life"].enabled)
+
+    def test_every_regular_mod_of_gear_can_be_fractured(self):
+        for base, item_class in (("Stellar Amulet", "Amulets"), ("Rider Bow", "Bows")):
+            item = parse_item(f"Item Class: {item_class}\nRarity: Rare\nTest\n{base}\n--------\nItem Level: 82\n")
+            for side in ("prefix", "suffix"):
+                for row in can_add(item, [], side):
+                    numbers = {i.partition(".")[2] for i in row.trade_ids}
+                    for kind, ids in row.types.items():
+                        self.assertTrue(all(i.startswith(f"{kind}.") for i in ids))
+                        self.assertLessEqual({i.partition(".")[2] for i in ids}, numbers)
+                    if row.tag == "explicit":
+                        self.assertIn("fractured", row.types, row.label)
+
+
+class ExtrasTests(unittest.TestCase):
+    """Corruptions, runes, allocations, bases and totals that can be added."""
+
+    def item(self, base, item_class, rest=""):
+        return parse_item(f"Item Class: {item_class}\nRarity: Rare\nTest\n{base}\n--------\nItem Level: 82\n{rest}")
+
+    def test_what_fits_each_kind_of_item(self):
+        amulet, bow = self.item("Stellar Amulet", "Amulets"), self.item("Rider Bow", "Bows")
+        self.assertGreater(len(trade.can_add_allocations(amulet, [])), 900)
+        self.assertEqual(trade.can_add_allocations(bow, []), [])
+        self.assertEqual(trade.can_add_runes(amulet, []), [])
+        self.assertGreater(len(trade.can_add_runes(bow, [])), 50)
+        for item in (amulet, bow):
+            rows = trade.can_add_corruptions(item, [])
+            self.assertTrue(len(rows) > 5 and all(row.trade_ids for row in rows))
+            self.assertNotIn(rows[0].ref, [row.ref for row in trade.can_add_corruptions(item, rows[:1])])
+
+    def test_every_base_has_its_implicits(self):
+        for category, rows in trade._extras()["bases"].items():
+            self.assertIn(category, trade.CATEGORY_IDS)
+            for name, _level, _numbers, implicits in rows:
+                self.assertTrue(name and all(implicits))
+        self.assertEqual(len(trade.base_implicits(self.item("Absent Amulet", "Amulets"))), 2)
+
+    def test_all_pseudo_modifiers(self):
+        item = self.item("Stellar Amulet", "Amulets", """--------
+{ Prefix Modifier "A" (Tier: 1) }
++90(80-99) to maximum Life
+{ Desecrated Suffix Modifier "B" (Tier: 3) }
++30(26-30)% to Fire Resistance (desecrated)
+{ Suffix Modifier "C" (Tier: 3) }
++12(10-13)% to all Elemental Resistances
+""")
+        rows = {row.trade_ids[0].removeprefix("pseudo.pseudo_"): row for row in trade.can_add_totals(item, [])}
+        self.assertEqual(len(rows), 35)
+        has = {name: row.note.removeprefix("this item: ") for name, row in rows.items()}
+        self.assertEqual(has["total_elemental_resistance"], "66")
+        self.assertEqual((has["total_fire_resistance"], has["total_life"]), ("42", "90"))
+        self.assertEqual((has["number_of_empty_prefix_mods"], has["number_of_empty_suffix_mods"]), ("2", "1"))
+        self.assertEqual((has["number_of_desecrated_suffix_mods"], has["count_resistances"]), ("1", "3"))
+
+    def test_a_corrupted_item_shows_its_corruption(self):
+        item = self.item("Stellar Amulet", "Amulets", """--------
+{ Corruption Enhancement }
++1 to Level of all Skills (enchant)
+--------
+Twice Corrupted
+""")
+        self.assertEqual(item.flags, {"corrupted", "twice corrupted"})
+        self.assertIn("corruption", [row.section for row in build_filters(item)])
+        self.assertNotIn(("misc_filters", "corrupted"), trade.starting_site(item))
 
 
 class BaseItemTests(unittest.TestCase):

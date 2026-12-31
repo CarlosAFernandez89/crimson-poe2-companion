@@ -13,6 +13,11 @@ from .quote import FEW_SOLD
 
 # Used until live rates arrive (poe.ninja, 30 December 2026).
 FALLBACK_RATES = {"divine": 1.0, "chaos": 1 / 13.9, "exalted": 1 / 373}
+# Other currencies people list gear for. Without a live price they get no label.
+SMALL_CHANGE = (
+    "Orb of Annulment", "Regal Orb", "Vaal Orb", "Orb of Alchemy", "Orb of Augmentation", "Orb of Transmutation",
+    "Orb of Chance", "Mirror of Kalandra",
+)  # fmt: skip
 ALIKE = 1.25  # items that share a picture need prices this close
 
 
@@ -41,6 +46,16 @@ class Worth:
             if rows:
                 rates[unit] = rows[max(rows)][0]
         return rates
+
+    def for_page(self) -> dict:
+        """What values.js needs to label prices: divines for each currency by its full name."""
+        rates = self.rates()
+        each = {"divine orb": rates["divine"], "chaos orb": rates["chaos"], "exalted orb": rates["exalted"]}
+        for name in SMALL_CHANGE:
+            worth = self._on_exchange(name)
+            if worth:
+                each[name.lower()] = worth
+        return {"each": each, "chaos": 1 / rates["chaos"], "exalted": 1 / rates["exalted"]}
 
     def divines(self, names: Iterable[str], kind: str) -> float | None:
         """None when it can't be told, or when too few sell to trust a price."""

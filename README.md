@@ -34,17 +34,33 @@ the program without an installer. Copies made this way don't update themselves.
 4. To refine it, pick another build under **Best for**, tick other mods, or type or
    scroll to change a number. Then press Enter or choose **Search again**. If
    nobody sells one like it, the overlay offers ways to loosen the search.
-5. To look for something your item doesn't have, choose **Add prefix** or **Add suffix**.
-   The list holds what that base can have, with the best tier. Type to search it. An empty
-   box means any roll, and the cross removes the mod again.
-6. For a white item to craft on, tick **Base item**. It ignores the mods and searches white
+   Every number has a least and a most. Empty means no limit.
+5. To look for something your item doesn't have, choose one of the **Add** links. Type to
+   search the list, and the cross removes a row again.
+   - **Set base item:** any base of the same kind. **Only ...** keeps the search to one base.
+   - **Add rune**, or **Add allocation** on an amulet: what runes do in that kind of item, and
+     every passive an amulet can be anointed with.
+   - **Add corruption:** what a Vaal Orb can add to that base. Adding one asks for corrupted
+     items. With two or more, an item needs any one of them, or all if you say so.
+   - **Add prefix** and **Add suffix:** what that base can have, with the best tier. The small
+     word under each is its type: any, **fractured**, **crafted** or **desecrated**. Click it to
+     change it. A fractured mod on your item is searched as fractured, and ticked if it's tier 1 or 2.
+   - **Add total or count:** the trade site's pseudo modifiers, such as total resistance or empty
+     prefixes. What your item has is filled in.
+6. At the top, choose what you want to find. **White base** ignores the mods and searches white
    items with the same name by item level, quality and rune sockets. White gear opens with it
    on. Item level stops at 82, or 81 for wands and staves, because higher adds nothing. Quality
    above 20% and extra sockets are ticked for you.
-   On blue gear, **Magic item** does the same for blue items and keeps the mods. Tier 1 and 2
-   mods are ticked, and you can change that. Blue gear opens with it on. Untick it to compare
-   with every base and rarity.
-7. Click outside the overlay or press **Esc** to go back to the game. Until then
+   On blue gear, **Blue base** does the same for blue items and keeps the mods. Tier 1 and 2
+   mods are ticked, and you can change that. Blue gear opens with it on. **Finished item**
+   compares with every base and rarity.
+7. **Buyout** sets the price and the currency it's given in. The app remembers the currency.
+8. **More filters** opens the trade site's other filters. They keep working while the panel is
+   closed, and each one that's on shows as a tag at the bottom. Click a tag to turn it off.
+9. **Real value** writes under each price what it's worth at the in-game exchange's rates. The
+   site sorts by its own rates, which can be old, so a dearer listing may come first. The label
+   says when a listing costs more than one below it. The order stays the site's.
+10. Click outside the overlay or press **Esc** to go back to the game. Until then
    your mouse and keyboard only affect the overlay.
 
 A **unique** opens in a small window with its price from poe.ninja, without asking the
@@ -223,8 +239,9 @@ in `%LOCALAPPDATA%\poe2-companion\lessons.jsonl`.
 ## Notes
 
 The right side is the official trade page itself, with its header and filters
-hidden. The app only asks the page whether it found any listings. It never reads
-the items or prices. The app's sign-in is separate from your
+hidden. The app only asks the page whether it found any listings. With **Real value** on, a
+small script inside the page reads the prices it shows and writes a label under each. It sends
+nothing, and the prices don't leave the page. The app's sign-in is separate from your
 browser's.
 
 If PoE 2 runs as administrator, start this app as administrator too, or the
@@ -245,7 +262,8 @@ hotkey can't reach the game. Item text must come from an English game client.
 - The app doesn't change the game's files. Only the optional filter script does, and
   that may break GGG's rules, so it warns first.
 - It doesn't call the trade site's internal API, which GGG's developer
-  documentation doesn't permit. It shows the real trade page instead.
+  documentation doesn't permit. It shows the real trade page instead. The Real value labels
+  use the prices already on that page, make no requests, and can be turned off.
 - Prices for uniques come from poe.ninja's documented API, once an hour.
 - To find updates it asks GitHub for the newest version. It sends nothing about you.
 
@@ -255,6 +273,8 @@ hotkey can't reach the game. Item text must come from an English game client.
 |---|---|
 | `poe2_companion/itemparser.py` | Reads copied item text and matches mods to trade filters |
 | `poe2_companion/trade.py` | Picks default filters and builds the trade link |
+| `poe2_companion/site_filters.py`, `filter_panel.py` | The trade site's other filters and their panel |
+| `poe2_companion/price_widgets.py` | The rows and lists of the price check |
 | `poe2_companion/smart.py` | Suggests mods and learns from your checks |
 | `poe2_companion/ritual.py`, `art.py` | Recognize Ritual rewards from their pictures |
 | `poe2_companion/ritual_view.py`, `worth.py` | Price button, labels and what a reward is worth |

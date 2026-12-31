@@ -10,10 +10,10 @@ import json
 import math
 import re
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
-from .itemparser import ARMOUR, DATA_DIR, WEAPONS, Item, Mod, match_mod
+from .itemparser import ARMOUR, DATA_DIR, WEAPONS, Item, Mod, game_data, match_mod
 
 TRADE_URL = "https://www.pathofexile.com/trade2"
 
@@ -85,6 +85,10 @@ TWO_SOCKETS = {
 _RARELY_MATTERS = ("Light Radius", "Attribute Requirements", "Accuracy Rating")
 
 
+def rarely_matters(ref: str) -> bool:
+    return any(word in ref for word in _RARELY_MATTERS)
+
+
 class CannotSearch(ValueError):
     """There is nothing useful to search for on this item."""
 
@@ -111,10 +115,18 @@ class Filter:
     section: str = "base"  # where it goes in the list
     better: int = 1  # -1: lower is better
     added: str = ""  # for a mod the item doesn't have: the best tier it can roll
+    types: dict[str, list[str]] = field(default_factory=dict)  # trade ids for one type only
+    type: str = ""  # one of those, or empty for any type
+    fracture: str = ""  # "good" or "poor", for the item's own fractured mod
+    note: str = ""  # where it comes from, such as the rune's name
 
     @property
     def has_range(self) -> bool:
         return self.value is not None
+
+    @property
+    def searched_ids(self) -> list[str]:
+        return self.types.get(self.type, self.trade_ids)
 
 
 @dataclass
@@ -123,6 +135,12 @@ class SearchOptions:
     listing: str = "securable"
     exact_base: bool = False
     craft: str = ""  # "normal" or "magic": only this base in that rarity, to craft on
+    # The site's own filters: (group, name) -> what the site calls the value.
+    # None means the ones every search starts with.
+    site: dict[tuple[str, str], dict] | None = None
+    at_least: int = 0  # how many of the ticked prefixes and suffixes, or 0 for all
+    every: frozenset[str] = frozenset()  # sections that need all that's ticked, not any one
+    without: list[Filter] = field(default_factory=list)  # mods it must not have
 
 
 def _loosen(value: float, better: int, percent: float, decimal: bool) -> float:
@@ -140,7 +158,7 @@ def accept_lower(row: Filter, percent: float) -> None:
     """Widen a filter to accept rolls this much worse than the item's own."""
     if row.value is None:
         return
-    if row.minimum is not None:
+    if row.minimum is not None and (row.better >= 0 or row.maximum is None):
         row.minimum = min(row.minimum, _loosen(row.value, 1, percent, row.decimal))
     elif row.maximum is not None:
         row.maximum = max(row.maximum, _loosen(row.value, -1, percent, row.decimal))
@@ -150,7 +168,8 @@ def _merge(mods: list[Mod]) -> list[Mod]:
     """Add up mods the trade site counts as one, such as two life rolls."""
     merged: dict[tuple, Mod] = {}
     for mod in mods:
-        group = "explicit" if mod.kind in _SAME_AS_EXPLICIT else mod.kind
+        # A fractured mod is searched by itself, so its number has to stay its own.
+        group = "explicit" if mod.kind in _SAME_AS_EXPLICIT - {"fractured"} else mod.kind
         key = (tuple(mod.trade_ids), group, mod.option)
         seen = merged.get(key)
         if seen is None:
@@ -229,7 +248,7 @@ def _starts_enabled(item: Item, mod: Mod) -> bool:
         return False
     if mod.local and item.category in WEAPONS | ARMOUR:
         return False  # already part of the DPS or defence numbers
-    if any(word in mod.ref for word in _RARELY_MATTERS):
+    if rarely_matters(mod.ref):
         return False
     if item.category == "TowerAugment":
         return not _SHARED_TABLET_MOD.search(mod.ref)  # keep the mechanic's own mods
@@ -246,11 +265,15 @@ def _section(mod: Mod) -> str:
     return mod.affix or "other"
 
 
-SECTIONS = ("base", "enchant", "implicit", "prefix", "suffix", "other")
+SECTIONS = ("base", "enchant", "corruption", "implicit", "prefix", "suffix", "other", "total")
 
 
 def _item_order(row: Filter) -> int:
     return SECTIONS.index(row.section)
+
+
+def _with_option(ids: list[str], option: int | None) -> list[str]:
+    return [i if option is None else f"{i}|{option}" for i in ids]
 
 
 def build_filters(item: Item, percent: float = 10) -> list[Filter]:
@@ -267,22 +290,28 @@ def build_filters(item: Item, percent: float = 10) -> list[Filter]:
             Filter(
                 label="Total elemental resistance", tag="total", enabled=True, value=total,
                 minimum=_loosen(total, 1, percent, False), trade_ids=[ELEMENTAL_TOTAL],
-                ref="#% total Elemental Resistance", section="other",
+                ref="#% total Elemental Resistance", section="total",
             )  # fmt: skip
         )
 
+    vaal = {row.ref for row in can_add_corruptions(item, [])} if "corrupted" in item.flags else set()
     for mod in mods:
+        types = {}
+        if item.rarity in ("Magic", "Rare"):
+            types = {kind: _with_option(ids, mod.option) for kind, ids in mod.types.items()}
         row = Filter(
             label=mod.text.replace("\n", " "),
             tag=f"{mod.kind} T{mod.tier}" if mod.tier else mod.kind,
             enabled=_starts_enabled(item, mod) and not (use_total and mod in resistances),
-            trade_ids=[f"{i}|{mod.option}" if mod.option is not None else i for i in mod.trade_ids],
+            trade_ids=_with_option(mod.trade_ids, mod.option),
+            types=types,
+            type=mod.kind if mod.kind == "fractured" and mod.kind in types else "",
             sign=mod.sign,
             decimal=mod.decimal,
             ref=mod.ref,
             tier=mod.tier,
             local=mod.local,
-            section=_section(mod),
+            section="corruption" if mod.kind == "enchant" and mod.ref in vaal else _section(mod),
             better=mod.better,
             fixed=mod.kind not in _SAME_AS_EXPLICIT or mod.option is not None,
         )
@@ -294,6 +323,10 @@ def build_filters(item: Item, percent: float = 10) -> list[Filter]:
                 row.minimum = limit
             else:
                 row.maximum = limit
+        if row.type and row.tier and item.category not in ("Map", "TowerAugment"):
+            # A good one sets the price, whoever it's for, even when it's also in a total or the DPS.
+            row.enabled = row.tier <= 2 and not rarely_matters(row.ref)
+            row.fracture = "good" if row.enabled else "poor"
         rows.append(row)
 
     if item.uses is not None:
@@ -358,6 +391,15 @@ def build_base_filters(item: Item) -> list[Filter]:
     return rows
 
 
+def without_fractured(rows: list[Filter]) -> list[Filter]:
+    """Only rares have fractured mods, so there's nothing to find among the blue ones."""
+    for row in rows:
+        row.types.pop("fractured", None)
+        if row.type == "fractured":
+            row.type = ""
+    return rows
+
+
 def can_search_magic(item: Item) -> bool:
     return can_search_base(item) and item.rarity == "Magic" and not item.unidentified
 
@@ -369,7 +411,8 @@ def build_magic_filters(item: Item, percent: float = 10) -> list[Filter]:
     for row in mods:
         # Local mods count here, because there's no DPS or defence number beside them.
         good = row.tier is None or row.tier <= 2
-        row.enabled = good and not any(word in row.ref for word in _RARELY_MATTERS)
+        row.enabled = good and not rarely_matters(row.ref)
+    without_fractured(mods)
     return build_base_filters(item) + sorted(mods, key=_item_order)
 
 
@@ -402,10 +445,263 @@ def can_add(item: Item, rows: list[Filter], side: str) -> list[Filter]:
                 label=re.sub(r"\d+(\.\d+)?(\([^)]*\))?", "#", text).replace("\n", " "),
                 tag="desecrated" if kind == "d" else "explicit", enabled=True, value=mod.value,
                 trade_ids=mod.trade_ids, sign=mod.sign, decimal=mod.decimal, ref=mod.ref,
-                fixed=True, section=side, better=mod.better, added=best or "any",
+                fixed=True, section=side, better=mod.better, added=best or "any", types=mod.types,
             )  # fmt: skip
         )
     return sorted(found, key=lambda row: re.sub(r"[^a-z]", "", row.label.lower()))
+
+
+@lru_cache(maxsize=1)
+def _extras() -> dict:
+    return json.loads((DATA_DIR / "extras.json").read_text("utf-8"))
+
+
+_ROLL = re.compile(r"(?<![\d)])\d+(?:\.\d+)?(?:\([^)]*\))?")
+
+
+def _by_name(rows: list[Filter]) -> list[Filter]:
+    return sorted(rows, key=lambda row: re.sub(r"[^a-z]", "", row.label.lower()))
+
+
+def can_add_corruptions(item: Item, rows: list[Filter]) -> list[Filter]:
+    """What a Vaal Orb can add to this base."""
+    known = _extras()["corruptions"]
+    if item.base not in known["bases"] or item.unidentified:
+        return []
+    listed = {row.ref for row in rows if row.section == "corruption"}
+    found = []
+    for index in known["pools"][known["bases"][item.base]]:
+        text = known["mods"][index]
+        mod = match_mod(text, "enchant", item)
+        if mod is None or mod.ref in listed:
+            continue
+        row = Filter(
+            label=mod.text.replace("\n", " "), tag="corruption", enabled=True, trade_ids=mod.trade_ids,
+            sign=mod.sign, decimal=mod.decimal, ref=mod.ref, fixed=True, section="corruption",
+            better=mod.better, added="any",
+        )  # fmt: skip
+        if mod.value is not None and mod.low != mod.high:
+            row.label = _ROLL.sub("#", text).replace("\n", " ")
+            row.value, row.added = mod.value, f"{_number(mod.low)} to {_number(mod.high)}"
+        elif mod.better >= 0:
+            row.minimum = mod.value  # it always has this number, so there's nothing to set
+        else:
+            row.maximum = mod.value
+        found.append(row)
+    return _by_name(found)
+
+
+def can_add_runes(item: Item, rows: list[Filter]) -> list[Filter]:
+    """What runes do in this kind of item."""
+    if item.unidentified:
+        return []
+    listed = {row.ref for row in rows if row.section == "enchant"}
+    found = []
+    for text, rune in _extras()["runes"].get(item.category, ()):
+        mod = match_mod(text, "rune", item)
+        if mod is None or mod.ref in listed:
+            continue
+        found.append(
+            Filter(
+                label=mod.text.replace("\n", " ") if mod.value is None else _ROLL.sub("#", text).replace("\n", " "),
+                tag="rune", enabled=True, value=mod.value, trade_ids=mod.trade_ids, sign=mod.sign,
+                decimal=mod.decimal, ref=mod.ref, fixed=True, section="enchant", better=mod.better,
+                added="any" if mod.value is None else f"up to {_number(mod.value)} each", note=rune,
+            )  # fmt: skip
+        )
+    return _by_name(found)
+
+
+ALLOCATES = "Allocates #"
+
+
+def can_add_allocations(item: Item, rows: list[Filter]) -> list[Filter]:
+    """The passives an amulet can be anointed with."""
+    if item.category != "Amulet" or item.unidentified:
+        return []
+    listed = {i for row in rows for i in row.trade_ids}
+    entry = game_data().stats["Allocates Void"]
+    ids = entry["trade"]["ids"]["enchant"]
+    found = {}
+    for matcher in entry["matchers"]:
+        row_ids = _with_option(ids, matcher["value"])
+        if matcher.get("oils") and not listed.intersection(row_ids):
+            found.setdefault(matcher["string"], []).extend(row_ids)
+    return _by_name([
+        Filter(label=name, tag="enchant", enabled=True, trade_ids=row_ids, ref=ALLOCATES, fixed=True,
+               section="enchant", better=0, added="any")
+        for name, row_ids in found.items()
+    ])  # fmt: skip
+
+
+def bases_like(item: Item) -> list[list]:
+    """Every base of the same kind: name, level, main numbers and implicits."""
+    return _extras()["bases"].get(item.category, [])
+
+
+def on_base(item: Item, base: str) -> Item:
+    """The same item, as if it were made on another base."""
+    return replace(item, base=base)
+
+
+def base_implicits(item: Item) -> list[Filter]:
+    """What the base always comes with. Not ticked, since every one of them has it."""
+    texts = next((row[3] for row in bases_like(item) if row[0] == item.base), [])
+    rows = []
+    for text in texts:
+        whole = match_mod(text, "implicit", item)
+        for part in [text] if whole else text.split("\n"):
+            mod = whole or match_mod(part, "implicit", item)
+            if mod is None:
+                continue
+            rolls = mod.value is not None and mod.low != mod.high
+            rows.append(
+                Filter(
+                    label=(_ROLL.sub("#", part) if rolls else mod.text).replace("\n", " "), tag="implicit",
+                    value=mod.value, trade_ids=_with_option(mod.trade_ids, mod.option), sign=mod.sign,
+                    decimal=mod.decimal, ref=mod.ref, fixed=True, section="implicit", better=mod.better,
+                    note=f"{_number(mod.low)} to {_number(mod.high)}" if rolls else "",
+                )  # fmt: skip
+            )
+    return rows
+
+
+# ------------------------------------------------------ totals and counts
+
+_COUNTED = {
+    "Modifiers": "affix", "Prefix Modifiers": "prefix", "Suffix Modifiers": "suffix",
+    "Crafted Modifiers": "crafted", "Desecrated Modifiers": "desecrated", "Fractured Modifiers": "fractured",
+    "Desecrated Prefix Modifiers": "desecrated prefix", "Desecrated Suffix Modifiers": "desecrated suffix",
+    "Enchant Modifiers": "enchant", "Implicit Modifiers": "implicit",
+}  # fmt: skip
+_ELEMENTS = ("Fire", "Cold", "Lightning")
+# Totals that already include the single mods, so asking for both says it twice.
+_COVERS = {
+    "#% total Elemental Resistance": _ELEMENTS,
+    "#% total Resistance": (*_ELEMENTS, "Chaos"),
+    "#% total to Fire Resistance": ("Fire",),
+    "#% total to Cold Resistance": ("Cold",),
+    "#% total to Lightning Resistance": ("Lightning",),
+    "#% total to Chaos Resistance": ("Chaos",),
+}
+
+
+def _resists(ref: str) -> tuple[str, ...]:
+    """'#% to Fire and Cold Resistances' -> Fire, Cold"""
+    if ref == "#% to all Elemental Resistances":
+        return _ELEMENTS
+    found = re.fullmatch(r"#% to (\w+)(?: and (\w+))? Resistances?", ref)
+    return tuple(filter(None, found.groups())) if found else ()
+
+
+def covered_by(total: Filter, rows: list[Filter]) -> list[Filter]:
+    """The single resistances a total already counts."""
+    kinds = set(_COVERS.get(total.ref, ()))
+    return [
+        row for row in rows
+        if row.section != "total" and not row.type and _resists(row.ref) and kinds.issuperset(_resists(row.ref))
+    ]  # fmt: skip
+
+
+def _totals(item: Item) -> dict[str, float]:
+    """What this item has of each total and count, as far as its text tells."""
+    found: dict[str, float] = {}
+
+    def add(ref: str, value: float) -> None:
+        found[ref] = found.get(ref, 0) + value
+
+    resists: dict[str, float] = {}
+    for mod in item.mods:
+        if mod.value is None:
+            continue
+        value, ref = mod.value * mod.sign, mod.ref
+        for kind in _resists(ref):
+            resists[kind] = resists.get(kind, 0) + value
+        if ref == "#% to all Elemental Resistances":
+            add("#% total to all Elemental Resistances", value)
+        elif ref == "# to all Attributes":
+            add("+# total to all Attributes", value)
+            for name in ("Strength", "Dexterity", "Intelligence"):
+                add(f"+# total to {name}", value)
+            add("+# total to Attributes", 3 * value)
+        elif re.fullmatch(r"# to (Strength|Dexterity|Intelligence)( and (Dexterity|Intelligence))?", ref):
+            for name in ref.removeprefix("# to ").split(" and "):
+                add(f"+# total to {name}", value)
+                add("+# total to Attributes", value)
+        elif ref in ("# to maximum Life", "# to maximum Mana", "# to maximum Energy Shield"):
+            add(ref.replace("# to ", "+# total "), value)
+        elif ref == "#% increased maximum Energy Shield":
+            add("#% total increased maximum Energy Shield", value)
+        elif ref == "#% increased Movement Speed":
+            add(ref, value)
+    for kind, value in resists.items():
+        add(f"#% total to {kind} Resistance", value)
+        add("#% total Resistance", value)
+        if kind in _ELEMENTS:
+            add("#% total Elemental Resistance", value)
+    if resists:
+        found["# total Resistances"] = len(resists)
+        found["# total Elemental Resistances"] = len(resists.keys() & set(_ELEMENTS))
+    if item.counts:
+        for name, kind in _COUNTED.items():
+            found[f"# {name}"] = item.counts.get(kind, 0)
+        if item.rarity == "Rare" and item.category in CATEGORY_IDS:
+            room = {"Prefix": 3, "Suffix": 3}
+            for mod in item.mods:
+                changed = re.fullmatch(r"([+-]?\d+) (Prefix|Suffix) Modifiers? allowed", mod.text)
+                if changed:
+                    room[changed[2]] += int(changed[1])
+            free = {side: max(0, most - item.counts.get(side.lower(), 0)) for side, most in room.items()}
+            found["# Empty Prefix Modifiers"], found["# Empty Suffix Modifiers"] = free["Prefix"], free["Suffix"]
+            found["# Empty Modifiers"] = sum(free.values())
+    return found
+
+
+def _total_name(ref: str) -> str:
+    """'#% total to Fire Resistance' -> 'Total Fire Resistance'"""
+    if ref.startswith("# total "):
+        name = f"Number of {ref.removeprefix('# total ')}"
+    else:
+        name = re.sub(r"^\+?#%? ", "", ref).replace("total to ", "total ")
+    name = name[0].upper() + name[1:]
+    for word in ("Resistance", "Elemental", "Modifiers", "Prefix", "Suffix", "Movement", "Speed", "Attributes"):
+        name = name.replace(f" {word}", f" {word.lower()}")
+    return name
+
+
+def can_add_totals(item: Item, rows: list[Filter], percent: float = 10) -> list[Filter]:
+    """The trade site's pseudo modifiers. What this item has of each is filled in."""
+    listed = {i for row in rows for i in row.trade_ids}
+    own = _totals(item)
+    found = {}
+    for entry in _pseudo_entries():
+        for stat in entry.get("stats") or [entry]:
+            ids = (stat["trade"].get("ids") or {}).get("pseudo")
+            if not ids or ids[0] in listed or ids[0] in found or ids[0] == USES_REMAINING:
+                continue
+            ref, value = stat["ref"], own.get(stat["ref"])
+            count = ref.startswith("# ")
+            has = value is not None and value > 0
+            row = Filter(
+                label=_total_name(ref), tag="total", enabled=True, value=value if has else 1,
+                trade_ids=ids, ref=ref, fixed=True, section="total", added="any",
+                note="" if value is None else f"this item: {_number(value)}",
+            )  # fmt: skip
+            if has:
+                row.minimum = value if count else _loosen(value, 1, percent, False)
+            elif count:
+                row.minimum = 1
+            found[ids[0]] = row
+    return sorted(found.values(), key=lambda row: (row.ref.startswith("# "), row.label))
+
+
+@lru_cache(maxsize=1)
+def _pseudo_entries() -> list[dict]:
+    entries = {id(entry): entry for entry in game_data().stats.values()}
+    return [
+        entry for entry in entries.values()
+        if any("pseudo" in (stat["trade"].get("ids") or {}) for stat in entry.get("stats") or [entry])
+    ]  # fmt: skip
 
 
 def can_search_category(item: Item) -> bool:
@@ -422,6 +718,30 @@ def _bounds(row: Filter) -> dict:
     if row.sign < 0:
         low, high = (None if high is None else -high), (None if low is None else -low)
     return {k: v for k, v in (("min", low), ("max", high)) if v is not None}
+
+
+def starting_site(item: Item) -> dict[tuple[str, str], dict]:
+    """The site's filters every search starts with, so nothing odd gets in between."""
+    found = {}
+    if item.unidentified:
+        found["misc_filters", "identified"] = {"option": "false"}
+    if item.rarity in ("Normal", "Magic", "Rare"):
+        for flag in ("mirrored", "sanctified"):
+            if flag not in item.flags:
+                found["misc_filters", flag] = {"option": "false"}
+    if "corrupted" not in item.flags and not item.is_gem:
+        found["misc_filters", "corrupted"] = {"option": "false"}
+    return found
+
+
+def any_one_of(section: str, rows: list[Filter]) -> list[Filter]:
+    """Ticked corruptions or allocations. An item rarely has two, so one is enough."""
+    if section == "enchant":
+        rows = [row for row in rows if row.ref == ALLOCATES]
+    return [row for row in rows if row.enabled and row.section == section] if section in ANY_ONE else []
+
+
+ANY_ONE = ("enchant", "corruption")
 
 
 def build_query(item: Item, rows: list[Filter], options: SearchOptions) -> dict:
@@ -443,31 +763,57 @@ def build_query(item: Item, rows: list[Filter], options: SearchOptions) -> dict:
     else:
         query["type"] = item.base
 
-    if item.unidentified and not options.craft:
-        put("misc_filters", "identified", {"option": "false"})
     if item.rarity in ("Normal", "Magic", "Rare"):
         put("type_filters", "rarity", {"option": options.craft or "nonunique"})
-        for flag in ("mirrored", "sanctified"):
-            if flag not in item.flags:
-                put("misc_filters", flag, {"option": "false"})
-    if "corrupted" not in item.flags and not item.is_gem:
-        put("misc_filters", "corrupted", {"option": "false"})
+    site = starting_site(item) if options.site is None else dict(options.site)
+    if options.craft:
+        site.pop(("misc_filters", "identified"), None)
+        site.pop(("type_filters", "rarity"), None)
+    if options.craft == "normal":
+        site["misc_filters", "corrupted"] = {"option": "false"}
+    if item.rarity == "Unique":
+        site.pop(("type_filters", "rarity"), None)
+    for (group, name), value in site.items():
+        put(group, name, value)
 
-    every: list[dict] = []
     groups: list[dict] = []
-    for row in rows:
-        if not row.enabled:
-            continue
+    every: list[dict] = []
+
+    def count(entries: list[dict], least: int) -> None:
+        groups.append({"type": "count", "value": {"min": least}, "filters": entries})
+
+    def entries_of(row: Filter) -> list[dict]:
         bounds = _bounds(row)
+        return [{"id": i, "value": bounds} if bounds else {"id": i} for i in row.searched_ids]
+
+    together: set[int] = set()  # rows that go in a group of their own
+    for section in ANY_ONE:
+        choices = any_one_of(section, rows)
+        if len(choices) > 1 and section not in options.every:
+            count([entry for row in choices for entry in entries_of(row)], 1)
+            together.update(map(id, choices))
+    affixes = [row for row in rows if row.enabled and not row.prop and row.section in ("prefix", "suffix", "other")]
+    if 0 < options.at_least < len(affixes):
+        count([entry for row in affixes for entry in entries_of(row)], options.at_least)
+        together.update(map(id, affixes))
+
+    for row in rows:
+        if not row.enabled or id(row) in together:
+            continue
         if row.prop:
+            bounds = _bounds(row)
             if bounds:
                 put(*row.prop, bounds)
             continue
-        entries = [{"id": i, "value": bounds} if bounds else {"id": i} for i in row.trade_ids]
+        entries = entries_of(row)
         if len(entries) == 1:
             every += entries
         else:
-            groups.append({"type": "count", "value": {"min": 1}, "filters": entries})
+            count(entries, 1)
+    if options.without:
+        # Without numbers, because any roll of it is unwanted.
+        unwanted = [{"id": i} for row in options.without for i in row.searched_ids]
+        groups.append({"type": "not", "filters": unwanted})
     query["stats"] = [{"type": "and", "filters": every}, *groups]
     return {"query": query, "sort": {"price": "asc"}}
 

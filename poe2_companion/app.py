@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import time
 from logging.handlers import RotatingFileHandler
@@ -14,9 +15,6 @@ from PySide6.QtCore import (
     QObject,
     QPoint,
     QProcess,
-    QRect,
-    QSignalBlocker,
-    QSize,
     Qt,
     QTimer,
     QUrl,
@@ -43,9 +41,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -62,6 +57,7 @@ from .currency_view import CurrencyView, clock
 from .exchange import KEEP_HOURS, ExchangeStore, ExchangeSync, exchange_ids
 from .expedition import Values
 from .expedition_view import ExpeditionHints, IslandWatch
+from .filter_panel import PANEL_WIDTH, PRICE, FilterPanel, Hidden
 from .guide import GuideWindow, PinnedList
 from .itemparser import ARMOUR, DATA_DIR, WEAPONS, Item, NotAnItem, game_data, parse_item
 from .leagues import next_league, running
@@ -69,30 +65,43 @@ from .leveling import Journal
 from .leveling_view import LeftBehind, LevelingGuide, LevelingOverlay
 from .ninja import FEW, UniquePrices
 from .panels import GamePanel, TradeBrowser, TradePane, close_icon, settings_icon
+from .price_widgets import AmountBox, FilterRow, ModPicker, Segments
 from .quote import make_quote
 from .ritual_guide import Progress
 from .ritual_view import RitualPrices, short_number
 from .settings import Settings, app_dir, is_built, log_dir
 from .settings_window import HOTKEYS, SettingsWindow, project_folder
+from .site_filters import CORRUPTED, CURRENCIES, STATUS, YES_NO, span
 from .stream_window import StreamWindow
 from .trade import (
+    CATEGORY_IDS,
     SECTIONS,
     TRADE_URL,
     CannotSearch,
     Filter,
     SearchOptions,
     accept_lower,
+    any_one_of,
+    base_implicits,
+    bases_like,
     build_base_filters,
     build_filters,
     build_magic_filters,
     can_add,
+    can_add_allocations,
+    can_add_corruptions,
+    can_add_runes,
+    can_add_totals,
     can_search_base,
     can_search_category,
     can_search_magic,
+    covered_by,
     is_bulk,
+    on_base,
     search_url,
+    without_fractured,
 )
-from .widgets import button, css, label, px, set_scale
+from .widgets import button, clear, css, label, px, set_scale
 from .update_view import UpdateNotice
 from .updates import Updater
 from .winhotkey import (
@@ -108,14 +117,15 @@ from .winhotkey import (
 )
 from .worth import Worth, in_best_unit
 
-ITEM_WIDTH = 400  # the left side of the overlay
+ITEM_WIDTH = 440  # the left side of the overlay
 TRADE_WIDTH = 760  # the right side, when the game is wide enough
 CHANNEL = "crimson-poe2-companion"  # how a new copy reaches a running one
 CURRENCY_WIDTH = 600
+TAGS_SHOWN = 5  # of the filters that are on in the More filters panel
 ADDING = {"prefix": "Add prefix", "suffix": "Add suffix"}
 ITEM_SECTIONS = {
-    "base": "Base", "enchant": "Runes and enchants", "implicit": "Implicit",
-    "prefix": "Prefixes", "suffix": "Suffixes", "other": "Mods",
+    "base": "Base", "enchant": "Runes and enchants", "corruption": "Corrupted", "implicit": "Implicit",
+    "prefix": "Prefixes", "suffix": "Suffixes", "other": "Mods", "total": "Totals and counts",
 }  # fmt: skip
 
 STYLE = """
@@ -142,6 +152,23 @@ QListWidget::item:hover { background: #2a1c1f; }
 QListWidget::item:selected { background: #7d1023; color: #fff5f2; }
 QPushButton[role="link"] { border: none; padding: 0; color: #d9ccc5; text-decoration: underline; }
 QPushButton[role="link"]:hover { background: transparent; color: #ffffff; }
+QPushButton[role="segment"] { border: 1px solid #5b4147; margin-left: -1px; padding: 3px 9px; color: #a5968f; }
+QPushButton[role="segment"]:checked { background: #7d1023; border-color: #c41e3a; color: #fff5f2; }
+QPushButton[role="segment"][wide="true"] { padding: 6px 4px; }
+QPushButton[role="tag"] { background: #1f1618; border: 1px solid #463439; padding: 2px 8px;
+    color: #a5968f; font-size: 14px; }
+QPushButton[role="tag"][own="true"] { border-color: #a8283b; color: #efe6df; }
+QPushButton[role="tag"]:hover { background: #3a2429; }
+#filters { background: #171012; border-right: 1px solid #5b4147; }
+#filters QWidget { background: #171012; }
+#filters QLineEdit, #filters QComboBox { background: #1f1618; }
+#filters QPushButton[role="segment"]:checked { background: #7d1023; }
+QPushButton[role="type"] { border: none; padding: 0; color: #a5968f; font-size: 14px; }
+QPushButton[role="type"]:hover { background: transparent; color: #ffffff; }
+QPushButton[role="type"][chosen="true"] { color: #e0cb90; font-weight: 700; }
+QMenu { background: #1f1618; border: 1px solid #5b4147; }
+QMenu::item { padding: 5px 18px; }
+QMenu::item:selected { background: #7d1023; color: #fff5f2; }
 QPushButton[role="tab"] { border: none; border-bottom: 2px solid transparent; padding: 0 0 3px 0;
     color: #a5968f; font-weight: 700; }
 QPushButton[role="tab"]:hover { background: transparent; color: #efe6df; }
@@ -220,188 +247,6 @@ def load_look(app: QApplication) -> None:
     app.setStyleSheet(css(STYLE).replace("CHECK_IMAGE", (DATA_DIR / "check.svg").as_posix()))
 
 
-class ValueBox(QLineEdit):
-    """A number to type or change with the mouse wheel. Empty means any."""
-
-    changed = Signal()
-
-    def __init__(self, name: str, value: float | None, start: float, decimal: bool):
-        super().__init__()
-        self.setFixedWidth(px(64))
-        self.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self.setPlaceholderText("any")
-        self.setToolTip("Type a number, or scroll to change it")
-        self.setAccessibleName(name)
-        self.start, self.decimal = start, decimal
-        self.set(value)
-        self.textEdited.connect(self.changed)
-
-    @property
-    def value(self) -> float | int | None:
-        try:
-            value = float(self.text().strip().replace(",", "."))
-        except ValueError:
-            return None
-        if value != value or abs(value) == float("inf"):
-            return None
-        return int(value) if value.is_integer() else value
-
-    def set(self, value: float | None) -> None:
-        if value is not None:
-            value = round(value, 2) if self.decimal else int(round(value))
-        self.setText("" if value is None else str(value))
-
-    def step(self, direction: int) -> None:
-        if self.value is None:
-            self.set(self.start)
-        else:
-            size = max(abs(self.start) * 0.05, 0.05 if self.decimal else 1)
-            self.set(self.value + direction * (size if self.decimal else max(1, round(size))))
-        self.changed.emit()
-
-    def wheelEvent(self, event) -> None:
-        if event.angleDelta().y():
-            self.step(1 if event.angleDelta().y() > 0 else -1)
-        event.accept()
-
-
-class FilterRow:
-    """Checkbox, tier and limit for one mod."""
-
-    def __init__(self, grid: QGridLayout, line: int, row: Filter, counted: bool, changed, remove):
-        self.row = row
-        self.check = QCheckBox()
-        self.check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.check.setChecked(row.enabled)
-        self.check.setAccessibleName(row.label)
-        self.text = label(row.label + (" (counted in base)" if counted else ""))
-        self.text.mousePressEvent = lambda _event: self.check.toggle()
-        grid.addWidget(self.check, line, 0)
-        grid.addWidget(self.text, line, 1)
-        self.low = self.high = None
-        # Show the limit that matters: the maximum when lower is better.
-        use_maximum = row.minimum is None and (row.maximum is not None or row.better < 0)
-        note = [f"T{row.tier}"] if row.tier else []
-        if use_maximum:
-            note.append("max")
-        if row.added:
-            drop = button("\u00d7", lambda: remove(row), "remove")
-            drop.setAccessibleName(f"Remove {row.label}")
-            grid.addWidget(drop, line, 2)
-            if row.has_range:
-                self.text.setText(f"{row.label} (T1 {row.added})")
-        else:
-            grid.addWidget(label(" ".join(note), "muted", wrap=False), line, 2)
-        if row.has_range:
-            box = ValueBox(
-                f"{'Highest' if use_maximum else 'Lowest'} {row.label}",
-                row.maximum if use_maximum else row.minimum, row.value, row.decimal,
-            )  # fmt: skip
-            box.changed.connect(lambda: self.check.setChecked(True))
-            box.changed.connect(changed)
-            grid.addWidget(box, line, 3)
-            if use_maximum:
-                self.high = box
-            else:
-                self.low = box
-        self._color()
-        self.check.toggled.connect(self._color)
-        self.check.toggled.connect(lambda _on: changed())
-
-    def _color(self) -> None:
-        if not self.check.isChecked():
-            color = "#a5968f"
-        elif self.row.section == "base":
-            color = "#efe6df"
-        elif "fractured" in self.row.tag:
-            color = "#e0cb90"
-        else:
-            color = "#b9b6ff"  # the game's own mod color, a little lighter
-        self.text.setStyleSheet(f"color: {color};")
-
-    def apply(self) -> None:
-        self.row.enabled = self.check.isChecked()
-        if self.low is not None:
-            self.row.minimum = self.low.value
-        if self.high is not None:
-            self.row.maximum = self.high.value
-
-
-class ModPicker(QFrame):
-    """A list to search through. Typing narrows it, and Enter or a click picks."""
-
-    def __init__(self, rows: list[Filter], picked):
-        super().__init__(None, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setObjectName("overlay")
-        self.picked = picked
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(px(10), px(10), px(10), px(10))
-        layout.setSpacing(px(8))
-        self.box = QLineEdit()
-        self.box.setPlaceholderText("Type to search")
-        self.box.setAccessibleName("Search the mods")
-        self.box.textChanged.connect(self._narrow)
-        self.box.returnPressed.connect(self._pick)
-        self.box.installEventFilter(self)
-        layout.addWidget(self.box)
-        self.list = QListWidget()
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        for row in rows:
-            best = f"   T1 {row.added}" if row.has_range else ""
-            entry = QListWidgetItem(row.label + best)
-            entry.setData(Qt.ItemDataRole.UserRole, row)
-            entry.setSizeHint(QSize(0, px(27)))
-            entry.setToolTip("From the Abyss" if row.tag == "desecrated" else "")
-            self.list.addItem(entry)
-        self.list.setCurrentRow(0)
-        self.list.itemClicked.connect(lambda _entry: self._pick())
-        layout.addWidget(self.list, 1)
-
-    def open(self, corner: QPoint, area: QRect) -> None:
-        """Below that corner, inside the game."""
-        width = px(460)
-        height = min(px(480), px(72) + self.list.count() * px(27))
-        self.setFixedSize(width, max(height, px(120)))
-        left = max(area.left(), min(corner.x() - width, area.right() - width))
-        top = max(area.top(), min(corner.y() + px(4), area.bottom() - self.height()))
-        self.move(left, top)
-        self.show()
-        self.box.setFocus()
-
-    def _narrow(self, text: str) -> None:
-        words = text.lower().split()
-        shortest = None  # the plainest match, so Enter picks that one
-        for index in range(self.list.count()):
-            entry = self.list.item(index)
-            fits = all(word in entry.text().lower() for word in words)
-            entry.setHidden(not fits)
-            if fits and (shortest is None or words and len(entry.text()) < len(shortest.text())):
-                shortest = entry
-        self.list.setCurrentItem(shortest)
-
-    def _pick(self) -> None:
-        entry = self.list.currentItem()
-        if entry is not None and not entry.isHidden():
-            row = entry.data(Qt.ItemDataRole.UserRole)
-            self.close()
-            self.picked(row)
-
-    def eventFilter(self, watched, event) -> bool:
-        """Up and Down move through the list while typing."""
-        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
-            step = 1 if event.key() == Qt.Key.Key_Down else -1
-            index = self.list.currentRow() + step
-            while 0 <= index < self.list.count():
-                if not self.list.item(index).isHidden():
-                    self.list.setCurrentRow(index)
-                    break
-                index += step
-            return True
-        return super().eventFilter(watched, event)
-
-
 class SignInWindow(QWidget):
     """A normal window, because signing in needs the keyboard."""
 
@@ -437,6 +282,7 @@ class Overlay(GamePanel):
 
     sign_in = Signal()
     open_settings = Signal()
+    settings_changed = Signal()
 
     def __init__(
         self,
@@ -455,6 +301,7 @@ class Overlay(GamePanel):
         self.rows: list[FilterRow] = []
         self.suggestions: list[smart.Suggestion] = []
         self.suggested: set[str] = set()
+        self.hidden = Hidden()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(1, 1, 1, 1)
@@ -473,6 +320,16 @@ class Overlay(GamePanel):
         self.trade.empty.connect(self._offer_steps)
         self.page, self.status = self.trade.page, self.trade.status
         sides.addWidget(self.trade, 1)
+        self.real_values = QCheckBox("Real value")
+        self.real_values.setToolTip("Write what each price is worth at today's rates beside it.\n"
+                                    "The site sorts by its own rates, which can be old.")  # fmt: skip
+        self.real_values.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.real_values.setChecked(settings.real_values)
+        self.real_values.toggled.connect(self._switch_values)
+        self.trade.top.insertWidget(1, self.real_values)
+        self.panel = FilterPanel(self.gear)
+        self.panel.changed.connect(self._panel_changed)
+        self.panel.pick_unwanted.connect(self.pick_unwanted)
         layout.addWidget(self.gear, 1)
         self.currency = CurrencyView()
         layout.addWidget(self.currency)
@@ -518,13 +375,17 @@ class Overlay(GamePanel):
             card.addWidget(part)
         layout.addWidget(self.usual)
 
-        self.craft = ""  # which of the two is ticked, by the rarity it searches
-        self.base_item = QCheckBox("Base item: white ones to craft on, no mods")
-        self.magic_item = QCheckBox("Magic item: blue ones to craft on, with these mods")
-        for rarity, check in (("normal", self.base_item), ("magic", self.magic_item)):
-            check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            check.toggled.connect(lambda on, rarity=rarity: self.change_craft(rarity if on else ""))
-            layout.addWidget(check)
+        self.craft = ""  # the rarity to craft on, or empty for a finished item
+        self.kinds = Segments("What to search", {"": "Finished item", "normal": "White base", "magic": "Blue base"}, "")
+        for key, tip in (
+            ("", "This item, or one like it"),
+            ("normal", "White ones to craft on, without mods"),
+            ("magic", "Blue ones to craft on, with these mods"),
+        ):
+            self.kinds.buttons[key].setToolTip(tip)
+            self.kinds.buttons[key].setProperty("wide", True)
+        self.kinds.picked.connect(self.change_craft)
+        layout.addWidget(self.kinds)
 
         self.buyer_line = QWidget()
         line = QHBoxLayout(self.buyer_line)
@@ -549,31 +410,74 @@ class Overlay(GamePanel):
         self.message = label("", "warning")
         layout.addWidget(self.message)
 
-        self.exact_base = QCheckBox()
-        self.exact_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.exact_base.toggled.connect(lambda _on: self._changed())
-        layout.addWidget(self.exact_base)
+        layout.addWidget(self._make_price_line())
         self.search_button = button("Search again", self.search_again, "search")
         layout.addWidget(self.search_button)
         return side
 
+    def _make_price_line(self) -> QWidget:
+        """The buyout price, the rates, and what's on in the panel. Always in sight."""
+        footer = QWidget()
+        column = QVBoxLayout(footer)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(px(7))
+        line = QHBoxLayout()
+        line.setSpacing(px(8))
+        line.addWidget(label("Buyout", "muted", wrap=False))
+        self.price_in = QComboBox()
+        self.price_in.setAccessibleName("Buyout currency")
+        self.price_in.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.price_in.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        for key, text in CURRENCIES.items():
+            self.price_in.addItem(text, key)
+        self.price_in.setCurrentIndex(max(0, self.price_in.findData(self.settings.price_currency)))
+        self.price_in.activated.connect(self._change_currency)
+        line.addWidget(self.price_in, 1)
+        self.price_low, self.price_high = AmountBox("Lowest price", "min"), AmountBox("Highest price", "max")
+        for box in (self.price_low, self.price_high):
+            box.changed.connect(self._changed)
+            line.addWidget(box)
+        column.addLayout(line)
+        under = QHBoxLayout()
+        self.rate_line = label("", "small", wrap=False)
+        self.rate_line.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        under.addWidget(self.rate_line, 1)
+        self.more = button("More filters \u25b8", self.toggle_panel, "link")
+        under.addWidget(self.more)
+        column.addLayout(under)
+        self.tag_lines = QVBoxLayout()
+        self.tag_lines.setSpacing(px(5))
+        column.addLayout(self.tag_lines)
+        return footer
+
     # ----------------------------------------------------------- item
 
     def show_item(self, item: Item) -> None:
-        self.item = item
+        self.item = self.target = item  # the target can be on another base
+        self.only_base = False
+        self.hidden = Hidden.start(item)
+        self.every: set[str] = set()  # sections where all that's ticked is needed
+        self.panel.hide()
+        self.panel.find.clear()
+        for box in (self.price_low, self.price_high):
+            box.set(None)
+        self.price_in.setCurrentIndex(max(0, self.price_in.findData(self.settings.price_currency)))
+        self._show_rates()
         self.filters = build_filters(item, self.settings.percent)
         self.suggestions = smart.suggest(item, self.filters, self.lessons)
         self.suggested = set()
         self._lowered = 0
         if self.suggestions:
             self._use(self.suggestions[0])
+        self.own_implicits = [row for row in self.filters if row.section == "implicit"]
         self.lists = {"": self.filters}  # each choice keeps its own ticks
         if can_search_base(item):
             self.lists["normal"] = build_base_filters(item)
         if can_search_magic(item):
             self.lists["magic"] = build_magic_filters(item, self.settings.percent)
-        self.base_item.setVisible("normal" in self.lists)
-        self.magic_item.setVisible("magic" in self.lists)
+        self.kinds.setVisible(len(self.lists) > 1)
+        for name, part in self.kinds.buttons.items():
+            part.setVisible(name in self.lists)
         own = item.rarity.lower()
         self._set_craft(own if own in self.lists else "")
 
@@ -594,8 +498,6 @@ class Overlay(GamePanel):
         self._fill_rows()
         # Currency has nothing to choose, but a unique always has its price there.
         self.item_side.setVisible(bool(self.rows) or item.rarity == "Unique")
-        self.exact_base.setText(f"Only {item.base}")
-        self.exact_base.setChecked(False)
         self._show_choices()
         self.say("Not recognized, so not searched: " + "; ".join(item.unknown) if item.unknown else "")
         self._cursor = QCursor.pos()
@@ -611,13 +513,11 @@ class Overlay(GamePanel):
         """Who would wear it means nothing for something to craft on."""
         finished = not self.craft
         self.buyer_line.setVisible(finished and bool(self.suggestions))
-        self.exact_base.setVisible(finished and can_search_category(self.item))
+        self._fill_tags()
 
     def _set_craft(self, rarity: str) -> None:
         self.craft, self.filters = rarity, self.lists[rarity]
-        for name, check in (("normal", self.base_item), ("magic", self.magic_item)):
-            with QSignalBlocker(check):
-                check.setChecked(name == rarity)
+        self.kinds.set(rarity)
 
     def change_craft(self, rarity: str) -> None:
         """Switch between this item and a white or blue one of its base."""
@@ -627,6 +527,7 @@ class Overlay(GamePanel):
         self._lowered = 0
         self._show_choices()
         self._fill_rows()
+        self._refresh_panel()
         self.search()
 
     def show_price(self) -> bool:
@@ -730,7 +631,19 @@ class Overlay(GamePanel):
         self.usual_warning.setText(warning)
         self.usual_warning.setVisible(bool(warning))
 
+    def _show_rates(self) -> None:
+        rates = self.worth.rates()
+        self.rate_line.setText(f"1 divine = {1 / rates['chaos']:.1f} chaos or {1 / rates['exalted']:.0f} exalted")
+        self.trade.show_values(self.worth.for_page() if self.settings.real_values else None)
+
+    def _switch_values(self, on: bool) -> None:
+        self.settings.real_values = on
+        self._show_rates()
+        self.settings_changed.emit()
+
     def prices_updated(self) -> None:
+        if self.isVisible():
+            self._show_rates()
         if self.isVisible() and self.usual.isVisibleTo(self):
             self._fill_usual_price()
             if not self.trade.isVisibleTo(self):
@@ -746,30 +659,133 @@ class Overlay(GamePanel):
         grid.setHorizontalSpacing(px(8))
         grid.setVerticalSpacing(px(4))
         grid.setColumnStretch(1, 1)
-        line, section = 0, None
+        line = 0
         numbers = self.item.category in WEAPONS | ARMOUR and not self.craft
         shown = [] if is_bulk(self.item) else self.filters
-        used = {row.section for row in shown}
+        self.exact_base = None
         for name in SECTIONS:
-            side = ADDING.get(name)
-            # Kept until all are added, so there's always a place for the button.
-            addable = side and shown and self.craft != "normal"
-            choices = can_add(self.item, self.filters, name) if addable else []
-            if name not in used and not choices:
+            rows = [row for row in shown if row.section == name]
+            control = self._section_control(name) if shown else None
+            if not rows and control is None:
                 continue
-            heading = label(ITEM_SECTIONS[name], "muted", wrap=False)
-            heading.setContentsMargins(0, 0 if section is None else px(8), 0, 0)
-            grid.addWidget(heading, line, 0, 1, 2)
-            if choices:
-                grid.addWidget(self._add_button(name, side), line, 1, 1, 3, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
-            line, section = line + 1, name
-            line = self._fill_section(grid, line, [row for row in shown if row.section == name], numbers)
+            heading = label(self._section_name(name), "muted", wrap=False)
+            top = QWidget()
+            top.setObjectName("plain")
+            across = QHBoxLayout(top)
+            across.setContentsMargins(0, px(8) if line else 0, 0, 0)
+            across.setSpacing(px(10))
+            across.addWidget(heading)
+            if name == "corruption":
+                across.addWidget(self._corrupted_choice())
+            across.addStretch(1)
+            if control is not None:
+                across.addWidget(control)
+            grid.addWidget(top, line, 0, 1, 5)
+            line += 1
+            if name == "base" and can_search_category(self.item):
+                line = self._fill_base(grid, line)
+            line = self._fill_section(grid, line, rows, numbers)
+            if len(any_one_of(name, rows)) > 1:
+                grid.addWidget(self._any_or_all(name), line, 1, 1, 4)
+                line += 1
         grid.setRowStretch(line, 1)
         self.area.setWidget(body)
 
+    def _is_gear(self) -> bool:
+        return self.item.category in CATEGORY_IDS and not self.item.unidentified
+
+    def _section_name(self, name: str) -> str:
+        if name == "enchant" and self._is_gear():
+            return "Enchant" if self.item.category == "Amulet" else "Runes"
+        return ITEM_SECTIONS[name]
+
+    def _section_control(self, name: str) -> QWidget | None:
+        """The section's button for adding to it. None leaves an empty section out."""
+        if name == "base":
+            choices = can_search_category(self.item) and bases_like(self.item)
+            return self._add_button(name, "Set base item") if choices else None
+        if self.craft == "normal":
+            return None
+        if name == "corruption" and not self._choices(name):
+            return QWidget()  # still has its yes and no
+        words = {
+            "enchant": "Add allocation" if self.item.category == "Amulet" else "Add rune",
+            "corruption": "Add corruption", "total": "Add total or count", **ADDING,
+        }.get(name)  # fmt: skip
+        # Kept until all are added, so there's always a place for the button.
+        return self._add_button(name, words) if words and self._choices(name) else None
+
+    def _choices(self, name: str) -> list[Filter]:
+        """What can be added to a section."""
+        if name in ADDING:
+            rows = can_add(self.target, self.filters, name)
+            return without_fractured(rows) if self.craft else rows
+        if name == "enchant":
+            return can_add_allocations(self.target, self.filters) or can_add_runes(self.target, self.filters)
+        if name == "corruption":
+            return can_add_corruptions(self.target, self.filters)
+        if name == "total" and can_search_category(self.item):
+            return can_add_totals(self.target, self.filters, self.settings.percent)
+        return []
+
+    def _fill_base(self, grid: QGridLayout, line: int) -> int:
+        """Whether to look for this base only. A base to craft on is always that one."""
+        if self.craft:
+            grid.addWidget(label(f"Only {self.target.base}"), line, 1, 1, 4)
+        else:
+            self.exact_base = QCheckBox()
+            self.exact_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.exact_base.setAccessibleName(f"Only {self.target.base}")
+            self.exact_base.setChecked(self.only_base)
+            self.exact_base.toggled.connect(self._only_base)
+            words = label(f"Only {self.target.base}")
+            words.mousePressEvent = lambda _event, check=self.exact_base: check.toggle()
+            grid.addWidget(self.exact_base, line, 0)
+            grid.addWidget(words, line, 1, 1, 4)
+        grid.setRowMinimumHeight(line, px(30))
+        return line + 1
+
+    def _only_base(self, on: bool) -> None:
+        self.only_base = on
+        self._changed()
+
+    def _corrupted_choice(self) -> Segments:
+        now = self.hidden.site.get(CORRUPTED.key, {}).get("option", "")
+        choice = Segments("Corrupted", YES_NO, now)
+        choice.picked.connect(self.set_corrupted)
+        return choice
+
+    def set_corrupted(self, key: str) -> None:
+        for row in self.rows:
+            row.apply()
+        self.hidden.set(CORRUPTED.key, {"option": key} if key else None)
+        if key == "false":  # nothing that isn't corrupted has one
+            for row in self.filters:
+                if row.section == "corruption":
+                    row.enabled = False
+        self._refill()
+
+    def _any_or_all(self, section: str) -> QWidget:
+        line = QWidget()
+        line.setObjectName("plain")
+        across = QHBoxLayout(line)
+        across.setContentsMargins(0, 0, 0, 0)
+        across.setSpacing(px(8))
+        across.addWidget(label("Item needs", "small", wrap=False))
+        choice = Segments("Item needs", {"any": "Any one of these", "all": "All"}, "all" if section in self.every else "any")
+        choice.picked.connect(lambda key: self._need(section, key == "all"))
+        across.addWidget(choice)
+        across.addStretch(1)
+        return line
+
+    def _need(self, section: str, every: bool) -> None:
+        self.every = self.every | {section} if every else self.every - {section}
+        self._changed()
+
     def _fill_section(self, grid: QGridLayout, line: int, rows: list[Filter], numbers: bool) -> int:
         for row in rows:
-            self.rows.append(FilterRow(grid, line, row, numbers and row.local, self._changed, self.remove_mod))
+            counted = numbers and row.local and row.section in ("prefix", "suffix", "other")
+            self.rows.append(FilterRow(grid, line, row, counted, lambda row=row: self._row_changed(row), self.remove_mod))
             grid.setRowMinimumHeight(line, px(30))
             line += 1
         return line
@@ -780,21 +796,76 @@ class Overlay(GamePanel):
         add = button(text, lambda: self.pick_mod(side, add), "link")
         return add
 
+    def _row_changed(self, row: Filter) -> None:
+        """Ticking a second corruption or allocation brings the any or all choice."""
+        section = row.section
+        before = len(any_one_of(section, self.filters)) > 1
+        for shown in self.rows:
+            shown.apply()
+        if row.enabled and section == "corruption" and self.hidden.site.get(CORRUPTED.key) == {"option": "false"}:
+            self.hidden.set(CORRUPTED.key, {"option": "true"})
+            QTimer.singleShot(0, self, self._refill)
+        elif (len(any_one_of(section, self.filters)) > 1) != before:
+            QTimer.singleShot(0, self, self._refill)  # not while the checkbox is still being clicked
+        self._changed()
+
     def pick_mod(self, side: str, below: QWidget) -> None:
-        self.picker = ModPicker(can_add(self.item, self.filters, side), self.add_mod)
+        if side == "base":
+            self._pick_from(self._base_choices(), self.set_base, below)
+        else:
+            self._pick_from(self._choices(side), self.add_mod, below)
+
+    def pick_unwanted(self, below: QWidget) -> None:
+        """Any prefix or suffix the base can have, for the panel."""
+        taken = {row.ref for row in self.hidden.without}
+        rows = [row for side in ADDING for row in can_add(self.target, [], side) if row.ref not in taken]
+        self._pick_from(without_fractured(rows) if self.craft else rows, self.add_unwanted, below)
+
+    def add_unwanted(self, row: Filter) -> None:
+        self.hidden.without.append(row)
+        self.panel.redraw()
+        self._panel_changed()
+
+    def _base_choices(self) -> list[Filter]:
+        rows = [] if self.craft else [Filter(label="Any base of this kind", tag="base")]
+        for name, level, numbers, implicits in bases_like(self.item):
+            about = [f"level {level}", numbers, *(re.sub(r"\d+(?:\.\d+)?\(([^)]*)\)", r"(\1)", text) for text in implicits)]
+            rows.append(Filter(label=name, tag="base", ref=name, note=", ".join(filter(None, about)).replace("\n", ", ")))
+        return rows
+
+    def set_base(self, choice: Filter) -> None:
+        """Search for another base, or for any. Its own implicits take the place of these."""
+        for row in self.rows:
+            row.apply()
+        self.only_base = bool(choice.ref)
+        base = choice.ref or self.item.base
+        if base != self.target.base:
+            self.target = on_base(self.item, base)
+            finished = self.lists[""]
+            finished[:] = [row for row in finished if row.section != "implicit"]
+            finished += self.own_implicits if base == self.item.base else base_implicits(self.target)
+            finished.sort(key=lambda row: SECTIONS.index(row.section))
+        self._refill()
+
+    def _pick_from(self, rows: list[Filter], picked, below: QWidget) -> None:
+        self.picker = ModPicker(rows, picked)
         self.picker.open(below.mapToGlobal(QPoint(below.width(), below.height())), self._game_area())
 
     def add_mod(self, row: Filter) -> None:
         """Only onto the list. Searching waits, because each search counts toward the site's limit."""
         for shown in self.rows:
             shown.apply()  # keep any changed numbers
+        if row.section == "corruption":
+            self.hidden.set(CORRUPTED.key, {"option": "true"})
+        for single in covered_by(row, self.filters) if row.section == "total" else ():
+            single.enabled = False
         self.filters.append(row)
         self.filters.sort(key=lambda other: SECTIONS.index(other.section))
         self._refill()
         new = next(shown for shown in self.rows if shown.row is row)
         self.area.ensureWidgetVisible(new.text)
-        if new.low or new.high:
-            (new.low or new.high).setFocus()
+        if new.low:
+            new.low.setFocus()
 
     def remove_mod(self, row: Filter) -> None:
         for shown in self.rows:
@@ -822,6 +893,86 @@ class Overlay(GamePanel):
         if self.trade.isVisibleTo(self):
             self.search()
 
+    # ---------------------------------------------- price and the panel
+
+    def _change_currency(self) -> None:
+        self.settings.price_currency = self.price_in.currentData()  # kept for the next item too
+        self.settings_changed.emit()
+        self._changed()
+
+    def _price(self) -> dict:
+        found = span(self.price_low.value, self.price_high.value)
+        currency = self.price_in.currentData()
+        return ({"option": currency} if currency else {}) | found
+
+    def toggle_panel(self) -> None:
+        if self.panel.isVisibleTo(self.gear):
+            self.panel.hide()
+            return
+        if not self.trade.isVisibleTo(self):  # a unique starts without the listings
+            self._show_trade(True)
+            self._place(stay=True)
+            self._changed()
+        self._refresh_panel(show=True)
+
+    def _refresh_panel(self, show: bool = False) -> None:
+        if not show and not self.panel.isVisibleTo(self.gear):
+            return
+        listed = {row.prop for row in self.filters if row.prop}
+        for row in self.rows:
+            row.apply()
+        mods = sum(row.enabled and row.section in ("prefix", "suffix", "other") for row in self.filters)
+        self.panel.show_for(self.item, self.hidden, listed, self.settings.listing, mods, self.craft)
+        self.panel.show()
+        self._fit_panel()
+        self.panel.raise_()
+
+    def _fit_panel(self) -> None:
+        left = px(ITEM_WIDTH)
+        self.panel.setGeometry(left, 0, min(px(PANEL_WIDTH), self.width() - left), self.gear.height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self, self._fit_panel)  # once the layout has settled
+
+    def _panel_changed(self) -> None:
+        self._fill_tags()
+        self._changed()
+
+    def _fill_tags(self) -> None:
+        """What's on in the panel, so nothing narrows the search unseen."""
+        clear(self.tag_lines)
+        tags = self.hidden.tags()
+        if self.craft:  # these come with the base
+            tags = [tag for tag in tags if tag[0] != "Unidentified"]
+        self.more.setText(f"More filters, {len(tags)} on \u25b8" if tags else "More filters \u25b8")
+        room = px(ITEM_WIDTH) - px(18) - px(16)
+        line, used = None, 0
+        shown = tags[:TAGS_SHOWN]
+        if len(tags) > TAGS_SHOWN:
+            shown.append((f"+{len(tags) - TAGS_SHOWN} more", False, None))
+        for text, own, turn_off in shown:
+            action = self.toggle_panel if turn_off is None else lambda turn_off=turn_off: self._turn_off(turn_off)
+            tag = button("", action, "tag")
+            tag.setProperty("own", own)
+            tag.ensurePolished()
+            words = text if turn_off is None else f"{text}  \u00d7"
+            tag.setText(tag.fontMetrics().elidedText(words, Qt.TextElideMode.ElideMiddle, room - px(30)))
+            tag.setToolTip(text if turn_off is None else f"{text}. Click to turn it off")
+            wide = tag.sizeHint().width()
+            if line is None or used + wide > room:
+                line, used = QHBoxLayout(), 0
+                line.setSpacing(px(5))
+                self.tag_lines.addLayout(line)
+                line.addStretch(1)
+            line.insertWidget(line.count() - 1, tag)
+            used += wide + px(5)
+
+    def _turn_off(self, turn_off) -> None:
+        turn_off()
+        self._refresh_panel()
+        self._panel_changed()
+
     # --------------------------------------------------------- search
 
     def search_again(self) -> None:
@@ -834,18 +985,27 @@ class Overlay(GamePanel):
         self.search()
 
     def search(self) -> None:
+        site = dict(self.hidden.site)
+        listing = site.pop(STATUS.key, {}).get("option", self.settings.listing)
+        price = self._price()
+        if price:
+            site[PRICE] = price
         options = SearchOptions(
             league=self.settings.league,
-            listing=self.settings.listing,
-            exact_base=self.exact_base.isChecked(),
+            listing=listing,
+            exact_base=self.only_base,
             craft=self.craft,
+            site=site,
+            at_least=self.hidden.at_least,
+            every=frozenset(self.every),
+            without=self.hidden.without,
         )
         if not self.trade.isVisibleTo(self):
             self._show_trade(True)
             self._place(stay=True)
         self._set_due(False)
         try:
-            url = search_url(self.item, self.filters, options)
+            url = search_url(self.target, self.filters, options)
         except CannotSearch as error:
             self.trade.stop()
             self.trade.url = ""
@@ -857,6 +1017,11 @@ class Overlay(GamePanel):
         """A tick or number no longer matches the listings on show."""
         self._set_due(True)
         self.status.setText(f"{self._ticked()} ticked, not searched yet")
+
+        if self.panel.isVisibleTo(self.gear):
+            mods = sum(row.check.isChecked() and row.row.section in ("prefix", "suffix", "other") for row in self.rows)
+            if mods != self.panel.mods:
+                QTimer.singleShot(0, self, self._refresh_panel)
 
     def _set_due(self, due: bool) -> None:
         self.search_button.setProperty("due", due)
@@ -890,11 +1055,36 @@ class Overlay(GamePanel):
             self.trade.steps.addWidget(
                 button(f"Accept rolls up to {slack}% lower", lambda: self.lower_rolls(slack), "step")
             )
+        for row in [row for row in ticked if row.type][:2]:
+            self.trade.steps.addWidget(
+                button(
+                    f"Accept any type of {row.label}, not only {row.type}",
+                    lambda row=row: self.any_type(row), "step",
+                )
+            )  # fmt: skip
         if len(ticked) > 1 or self.craft:
             for row in wanted[:2]:
                 self.trade.steps.addWidget(
                     button(f"Leave out {row.label}", lambda row=row: self.leave_out(row), "step")
                 )
+
+        for text, own, turn_off in self.hidden.tags()[:2]:
+            if own:
+                self.trade.steps.addWidget(
+                    button(f"Turn off \u201c{text}\u201d", lambda turn_off=turn_off: self._loosen(turn_off), "step")
+                )
+        if self._price():
+            self.trade.steps.addWidget(button("Accept any price", self.any_price, "step"))
+
+    def _loosen(self, turn_off) -> None:
+        self._turn_off(turn_off)
+        self.search()
+
+    def any_price(self) -> None:
+        for box in (self.price_low, self.price_high):
+            box.set(None)
+        self.price_in.setCurrentIndex(0)
+        self.search()
 
     def _rolled(self, rows: list[Filter]) -> list[Filter]:
         """A base's item level, quality and sockets aren't rolls, so they're never loosened."""
@@ -905,6 +1095,11 @@ class Overlay(GamePanel):
         for row in self._rolled(self.filters):
             if row.enabled:
                 accept_lower(row, percent)
+        self._fill_rows()
+        self.search()
+
+    def any_type(self, row: Filter) -> None:
+        row.type = ""
         self._fill_rows()
         self.search()
 
@@ -1105,6 +1300,7 @@ class Companion(QObject):
 
         self.overlay.sign_in.connect(self.open_sign_in)
         self.overlay.open_settings.connect(self.open_settings)
+        self.overlay.settings_changed.connect(self.save)
         self.overlay.closed.connect(self._overlay_closed)
         self.hotkey_pressed.connect(self.check_hovered)
         self.guide_pressed.connect(self.toggle_guide)

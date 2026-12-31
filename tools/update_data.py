@@ -21,6 +21,7 @@ SOURCE = (
 # Links the exchange feed's ids to item names.
 BASE_ITEMS = "https://raw.githubusercontent.com/repoe-fork/poe2/master/data/base_items.json"
 MODS = "https://raw.githubusercontent.com/repoe-fork/poe2/master/data/mods.json"
+AUGMENTS = "https://raw.githubusercontent.com/repoe-fork/poe2/master/data/augments.json"
 EXCHANGE_FOLDERS = (
     "Currency", "MapFragments", "SoulCores", "Gem", "Gems", "Pinnacle", "Ultimatum", "Expedition",
 )  # fmt: skip
@@ -121,6 +122,103 @@ def rolls(bases: dict, mods: dict, items: list[dict]) -> dict:
     return {"mods": list(texts), "pools": pools, "bases": chosen}
 
 
+CASTER = {"Wand", "Staff"}
+MACES = {"One Hand Mace", "Two Hand Mace"}
+# What RePoE calls the gear a rune fits, where that isn't simply its category.
+RUNE_FITS = {
+    "Quarterstaff": {"Warstaff"}, "Trap": {"TrapTool"}, "Sword": {"One Hand Sword", "Two Hand Sword"},
+    "Wand or Staff": CASTER, "Caster Weapon": CASTER, "Buckler or Targe": {"Buckler", "Targe"},
+    "Shield": {"Shield", "CrestShield"}, "Non-parrying Shields": {"Shield", "CrestShield"},
+    "One Hand Mace or Quarterstaff": {"One Hand Mace", "Warstaff"}, "Maces or Talisman": MACES | {"Talisman"},
+    "Crossbow Bow or Spear": {"Crossbow", "Bow", "Spear"}, "Quarterstaff or Spear": {"Warstaff", "Spear"},
+}  # fmt: skip
+DEFENCES = {"armour": "armour", "evasion": "evasion", "energy_shield": "energy shield", "ward": "runic ward"}
+
+
+def _rune_fits(group: str, category: str) -> bool:
+    from poe2_companion.itemparser import ARMOUR, WEAPONS
+
+    martial = WEAPONS - CASTER - {"Sceptre", "Fishing Rod"}
+    groups = RUNE_FITS | {
+        "All": WEAPONS | ARMOUR, "Armour": ARMOUR, "Martial Weapon": martial,
+        "Martial Or Caster Weapon": martial | CASTER, "Martial Weapon Wand or Staff": martial | CASTER,
+    }  # fmt: skip
+    return category in groups.get(group, {group})
+
+
+def _is_drop(base: dict, categories: dict) -> bool:
+    return base["release_state"] == "released" and bool(categories.get(base["name"]))
+
+
+def corruptions(bases: dict, mods: dict, items: list[dict]) -> dict:
+    """What a Vaal Orb can add to each base."""
+    from poe2_companion.itemparser import Item, match_mod
+
+    categories = {item["name"]: item.get("category") for item in items if item["ns"] == "ITEM"}
+    vaal = [mod for mod in mods.values() if mod["generation_type"] == "corrupted" and mod.get("text")]
+    texts: dict[str, int] = {}
+    pools: list[list[int]] = []
+    chosen: dict[str, int] = {}
+    for base in bases.values():
+        name, tags = base["name"], set(base["tags"])
+        if not _is_drop(base, categories) or name in chosen:
+            continue
+        item = Item(name=name, base=name, item_class=base["item_class"], category=categories[name], rarity="Rare")
+        pool = []
+        for mod in vaal:
+            text = _as_copied(mod["text"])
+            if mod["domain"] == base["domain"] and _can_roll(mod, tags) and match_mod(text, "enchant", item):
+                pool.append(texts.setdefault(text, len(texts)))
+        if pool:
+            if pool not in pools:
+                pools.append(pool)
+            chosen[name] = pools.index(pool)
+    return {"mods": list(texts), "pools": pools, "bases": chosen}
+
+
+def runes(bases: dict, augments: dict) -> dict[str, list]:
+    """What runes do in each kind of gear: the effect with its best number, and the rune's name."""
+    from poe2_companion.itemparser import ARMOUR, WEAPONS, Item, match_mod
+
+    found = {}
+    for category in sorted(WEAPONS | ARMOUR):
+        item = Item(name="", base="", item_class=category, category=category, rarity="Rare")
+        best: dict[str, tuple] = {}
+        for item_id, augment in augments.items():
+            base = bases.get(item_id) or {}
+            if base.get("release_state") != "released":
+                continue
+            for group, effect in augment["categories"].items():
+                for text in effect.get("stat_text") or [] if _rune_fits(group, category) else []:
+                    text = _as_copied(text)
+                    mod = match_mod(text, "rune", item)
+                    if mod and (mod.ref not in best or (mod.value or 0) > best[mod.ref][0]):
+                        best[mod.ref] = mod.value or 0, text, base["name"]
+        if best:
+            found[category] = [list(row[1:]) for row in best.values()]
+    return found
+
+
+def base_list(bases: dict, mods: dict, items: list[dict]) -> dict[str, list]:
+    """The bases of each kind of gear: name, level, main numbers, and the implicits as copied."""
+    from poe2_companion.trade import CATEGORY_IDS
+
+    categories = {item["name"]: item.get("category") for item in items if item["ns"] == "ITEM"}
+    found: dict[str, dict] = {}
+    for base in bases.values():
+        if not _is_drop(base, categories) or categories[base["name"]] not in CATEGORY_IDS:
+            continue
+        has = base["properties"]
+        numbers = [f"{has[key]['max']} {name}" for key, name in DEFENCES.items() if has.get(key)]
+        if has.get("physical_damage_max"):
+            numbers.append(f"{has['physical_damage_min']}-{has['physical_damage_max']} physical damage")
+        implicits = [_as_copied(mods[key]["text"]) for key in base["implicits"] if mods.get(key, {}).get("text")]
+        found.setdefault(categories[base["name"]], {}).setdefault(
+            base["name"], [base["name"], base["drop_level"], ", ".join(numbers), implicits]
+        )
+    return {category: sorted(rows.values()) for category, rows in sorted(found.items())}
+
+
 def remnants(before: dict) -> dict:
     """What each start of a Verisium Remnant can pay. The runes of a reward aren't in
     the source, so the ones we know are kept."""
@@ -188,11 +286,21 @@ def main() -> None:
         (TARGET / name).write_text(text, "utf-8")
         print(f"{name}: {len(rows)} entries")
     # After the others, because it uses them to check each mod.
-    can_roll = rolls(bases, download(MODS), items)
+    mods = download(MODS)
+    can_roll = rolls(bases, mods, items)
     if len(can_roll["bases"]) < 500:
         sys.exit("The mods look incomplete, so rolls.json wasn't changed.")
     (TARGET / "rolls.json").write_text(json.dumps(can_roll, ensure_ascii=False, separators=(",", ":")), "utf-8")
     print(f"rolls.json: {len(can_roll['mods'])} mods for {len(can_roll['bases'])} bases")
+    extras = {
+        "corruptions": corruptions(bases, mods, items),
+        "runes": runes(bases, download(AUGMENTS)),
+        "bases": base_list(bases, mods, items),
+    }
+    if len(extras["corruptions"]["bases"]) < 500 or len(extras["runes"]) < 15 or len(extras["bases"]) < 20:
+        sys.exit("The corruptions, runes or bases look incomplete, so extras.json wasn't changed.")
+    (TARGET / "extras.json").write_text(json.dumps(extras, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    print(f"extras.json: {len(extras['corruptions']['mods'])} corruptions, {len(extras['runes'])} kinds with runes")
     expedition = TARGET / "expedition.json"
     told = remnants(json.loads(expedition.read_text("utf-8")))
     if len(told["starts"]) < 100 or len(told["rewards"]) < 200:
