@@ -198,7 +198,7 @@ class QuoteTests(StoreCase):
 
 class SyncTests(StoreCase):
     def sync(self, download):
-        return ExchangeSync(self.store, LEAGUE, [], lambda: None, download, lambda: self.now)
+        return ExchangeSync(self.store, LEAGUE, lambda: None, download, lambda: self.now)
 
     def test_newest_hour(self):
         self.assertEqual(newest_hour(self.now), START)
@@ -276,7 +276,7 @@ class SyncTests(StoreCase):
 
     def test_thread_stops(self):
         done = threading.Event()
-        sync = ExchangeSync(self.store, LEAGUE, [], done.set, lambda hour: feed(hour=hour), lambda: self.now)
+        sync = ExchangeSync(self.store, LEAGUE, done.set, lambda hour: feed(hour=hour), lambda: self.now)
         sync.start()
         self.assertTrue(done.wait(5))
         sync.stop()

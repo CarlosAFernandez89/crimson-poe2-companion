@@ -60,6 +60,10 @@ it starts (3 days is about 17 MB the first time), then one file each hour while
 it runs. It fills in missed hours the next time it starts. The feed has nothing
 for the hour in progress, so check the in-game exchange before an expensive trade.
 
+The feed also names every league people trade in, which fills the list in the settings. A new
+league is there about an hour after it starts. When yours has ended, the app moves on to the
+new one, softcore to softcore and hardcore to hardcore. You can type in a private league.
+
 - **Price is swinging** means it moved 15% or more within 6 hours.
 - **Few of these sell** means fewer than 10 were traded in the past day.
 - Trades more than a third away from the hour's average are left out of the
@@ -265,6 +269,7 @@ hotkey can't reach the game. Item text must come from an English game client.
 | `poe2_companion/winhotkey.py` | Hotkey and item copy on Windows |
 | `poe2_companion/app.py` | Price check, tray icon and hotkeys |
 | `poe2_companion/exchange.py`, `quote.py`, `currency_view.py` | Currency Exchange prices and their view |
+| `poe2_companion/leagues.py` | Which leagues are running |
 | `poe2_companion/data/compact.js` | Hides everything but the listings on the trade page |
 | `tools/update_data.py` | Refreshes item and mod data after a patch |
 

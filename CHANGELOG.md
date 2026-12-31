@@ -3,6 +3,11 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.7.2
+
+- The list of leagues comes from GGG's exchange feed, so a new league shows up by itself, about
+  an hour after it starts. When your league has ended, the app moves on to the new one and says so.
+
 ## 0.7.1
 
 - Ritual: a jackpot, such as a Headhunter or a Mageblood, gets a border that glows and moves.

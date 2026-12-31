@@ -63,6 +63,7 @@ from .expedition import Values
 from .expedition_view import ExpeditionHints, IslandWatch
 from .guide import GuideWindow, PinnedList
 from .itemparser import ARMOUR, DATA_DIR, WEAPONS, Item, NotAnItem, game_data, parse_item
+from .leagues import next_league, running
 from .leveling import Journal
 from .leveling_view import LeftBehind, LevelingGuide, LevelingOverlay
 from .ninja import FEW, UniquePrices
@@ -71,7 +72,7 @@ from .quote import make_quote
 from .ritual_guide import Progress
 from .ritual_view import RitualPrices, short_number
 from .settings import Settings, app_dir, is_built, log_dir
-from .settings_window import HOTKEYS, LEAGUES, SettingsWindow, project_folder
+from .settings_window import HOTKEYS, SettingsWindow, project_folder
 from .stream_window import StreamWindow
 from .trade import (
     SECTIONS,
@@ -1014,7 +1015,7 @@ class Companion(QObject):
         self.notice = Notice()
         self.exchange = ExchangeStore(app_dir() / "exchange.db")
         self.sync = ExchangeSync(
-            self.exchange, self.settings.league, LEAGUES, self.prices_changed.emit
+            self.exchange, self.settings.league, self.prices_changed.emit
         )
         self.uniques = UniquePrices(
             app_dir() / "cache", self.settings.league, self.prices_changed.emit
@@ -1074,6 +1075,7 @@ class Companion(QObject):
         self.leveling_overlay.step.connect(
             lambda key, on: self.leveling.set_step(self.leveling.run, key, on)
         )
+        self.prices_changed.connect(self._look_at_leagues)
         self._make_tray()
         self.update_changed.connect(self._update_changed)
 
@@ -1136,6 +1138,21 @@ class Companion(QObject):
     def install_update(self) -> None:
         self.updater.install()
         self._update_changed()
+
+    # -------------------------------------------------------- leagues
+
+    def leagues(self) -> list[str]:
+        """The ones that are running now, as far as the exchange feed shows."""
+        return running(self.exchange.seen())
+
+    def _look_at_leagues(self) -> None:
+        league = self.settings.league
+        following = next_league(league, self.exchange.seen())
+        if following:
+            logging.info("%s has ended, so on to %s", league, following)
+            self.set("league", following)
+            self.notice.say(f"{league} has ended. Prices are for {following} now.\nYou can change that in the settings.")
+        self.settings_window.leagues_changed()
 
     # ------------------------------------------------------- settings
 

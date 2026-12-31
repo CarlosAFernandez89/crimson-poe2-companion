@@ -39,7 +39,6 @@ from .worth import in_best_unit
 if TYPE_CHECKING:
     from .app import Companion
 
-LEAGUES = ["Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Standard", "Hardcore"]
 HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "next_key": "Tick the next step"}
 TABS = {
     "general": ("General", ["league", "scale", "on_stream", "stream_window", "stream_solid", "hotkey", "guide_key",
@@ -285,6 +284,16 @@ class SettingsWindow(QWidget):
         key.pressed_keys.connect(pressed)
         self._row(HOTKEYS[name], detail, key)
 
+    def leagues_changed(self) -> None:
+        if not self.isVisible() or self.tab != "general" or self.league.hasFocus() or self.league.view().isVisible():
+            return  # it's filled each time the tab is drawn
+        names = self.app.leagues()
+        if [self.league.itemText(row) for row in range(self.league.count())] != names:
+            self.league.clear()
+            self.league.addItems(names)
+        if self.league.currentText() != self.settings.league:
+            self.league.setCurrentText(self.settings.league)
+
     def update_changed(self) -> None:
         if self.isVisible() and self.tab == "general":
             self._show_update()
@@ -319,14 +328,14 @@ class SettingsWindow(QWidget):
         self.update_detail = self._row(f"Version {__version__}", " ", self.update_button)
         self._show_update()
 
-        league = QComboBox()
+        self.league = league = QComboBox()
         league.setEditable(True)
-        league.addItems(LEAGUES)
+        league.addItems(self.app.leagues())
         league.setCurrentText(self.settings.league)
         league.setAccessibleName("League")
         league.activated.connect(lambda _index: self.app.set("league", league.currentText().strip()))
         league.lineEdit().editingFinished.connect(lambda: self.app.set("league", league.currentText().strip()))
-        self._row("League", "Used for prices and trade searches", league)
+        self._row("League", "Used for prices and trade searches. New leagues show up by themselves", league)
 
         size = QWidget()
         line = QHBoxLayout(size)

@@ -20,6 +20,7 @@ from typing import Callable
 
 from . import web
 from .itemparser import DATA_DIR, Item
+from .leagues import Seen, public, running
 
 URL = "https://web.poecdn.com/api/currency-exchange/poe2/"
 PREFIX = "Metadata/Items/"
@@ -165,6 +166,23 @@ class ExchangeStore:
                 "CREATE TABLE IF NOT EXISTS hours (league TEXT, hour INTEGER, "
                 "PRIMARY KEY (league, hour)) WITHOUT ROWID"
             )
+            db.execute("CREATE TABLE IF NOT EXISTS leagues (name TEXT PRIMARY KEY, hour INTEGER, markets INTEGER)")
+
+    def saw(self, hour: int, leagues: dict[str, int]) -> None:
+        """Which leagues were in this hour, and how many markets each had."""
+        with self._open() as db, db:
+            db.executemany(
+                "INSERT INTO leagues VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE "
+                "SET hour = excluded.hour, markets = excluded.markets WHERE excluded.hour > hour",
+                [(name, hour, markets) for name, markets in leagues.items()],
+            )
+
+    def seen(self) -> Seen:
+        with self._open() as db:
+            rows = db.execute("SELECT name, hour, markets FROM leagues").fetchall()
+            if not rows:  # filled before the app kept track of leagues
+                rows = db.execute("SELECT league, MAX(hour), 0 FROM hours GROUP BY league").fetchall()
+        return {name: (hour, markets) for name, hour, markets in rows}
 
     def save(self, hour: int, leagues: set[str], prices: dict[str, dict[str, Row]]) -> None:
         with self._open() as db, db:
@@ -220,13 +238,12 @@ class ExchangeSync(threading.Thread):
         self,
         store: ExchangeStore,
         league: str,
-        leagues: list[str],
         updated: Callable[[], None],
         download: Callable[[int], dict] = download_hour,
         now: Callable[[], float] = time.time,
     ):
         super().__init__(name="exchange", daemon=True)
-        self.store, self.league, self.leagues = store, league, leagues
+        self.store, self.league = store, league
         self.updated, self.download, self.now = updated, download, now
         self.problem = ""  # why the last download didn't work
         self.wake = threading.Event()
@@ -263,9 +280,13 @@ class ExchangeSync(threading.Thread):
             due.append(newest + 2 * HOUR + READY_AFTER)
             return min(max(1.0, min(due) - now), 300)
         hour = missing[0]
-        leagues = {league, *self.leagues}
+        leagues = {league, *running(self.store.seen())}
         try:
-            prices = parse_hour(self.download(hour), leagues)
+            payload = self.download(hour)
+            found = public(payload.get("markets") or [])
+            leagues.update(found)
+            prices = parse_hour(payload, leagues)
+            self.store.saw(hour, found)
             self.store.save(hour, leagues, prices)
         except NotReady:
             if hour < newest:
