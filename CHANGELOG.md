@@ -3,6 +3,11 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.7.1
+
+- Ritual: a jackpot, such as a Headhunter or a Mageblood, gets a border that glows and moves.
+  Any reward worth 50 divine or more counts, and the Ritual settings can change that.
+
 ## 0.7.0
 
 - The app has an installer and keeps itself up to date. It tells you when a new version is

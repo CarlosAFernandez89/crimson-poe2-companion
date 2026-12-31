@@ -102,7 +102,7 @@ jobs:
         run: |
           vpk download github --repoUrl $env:REPOSITORY --token $env:TOKEN
           $global:LASTEXITCODE = 0 # there's nothing to download the first time
-          vpk pack --packId $env:APP --packVersion $env:VERSION --packDir "dist\$env:APP" --mainExe "$env:APP.exe" `
+          vpk pack --packId $env:APP --packVersion $env:VERSION --packDir "dist\$env:APP" --mainExe "$env:APP.exe" --runtime win-x64 `
             --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --icon tools\app.ico `
             --releaseNotes notes.md --noPortable
           if ($LASTEXITCODE) { exit 1 }
@@ -110,30 +110,41 @@ jobs:
 
       - name: Install it and update it
         run: |
-          # The same program under a higher number stands in for the next version.
-          Copy-Item Releases Next -Recurse
-          vpk pack --packId $env:APP --packVersion 99.0.0 --packDir "dist\$env:APP" --mainExe "$env:APP.exe" `
-            --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --outputDir Next --noPortable
-          if ($LASTEXITCODE) { exit 1 }
-          $setup = Get-ChildItem Releases -Filter *Setup.exe | Select-Object -First 1
+          # Goes the way users go: from the version that's out now to this one.
+          $target, $feed = $env:VERSION, "Releases"
+          $env:GH_TOKEN = $env:TOKEN
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe' --dir Before
+          if (Test-Path Before\*Setup.exe) {
+            $setup = Get-ChildItem Before -Filter *Setup.exe | Select-Object -First 1
+          } else {
+            # Nothing is out yet, so the same program under a higher number stands in for the next one.
+            $target, $feed = "99.0.0", "Next"
+            Copy-Item Releases Next -Recurse
+            vpk pack --packId $env:APP --packVersion $target --packDir "dist\$env:APP" --mainExe "$env:APP.exe" `
+              --runtime win-x64 --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --outputDir Next --noPortable
+            if ($LASTEXITCODE) { exit 1 }
+            $setup = Get-ChildItem Releases -Filter *Setup.exe | Select-Object -First 1
+          }
           $run = Start-Process $setup.FullName --silent -PassThru
           if (-not $run.WaitForExit(300000)) { Write-Output "::error title=Installer::It didn't finish"; exit 1 }
           $home_ = "$env:LOCALAPPDATA\$env:APP\current"
           if (-not (Test-Path "$home_\$env:APP.exe")) { Write-Output "::error title=Installer::Nothing was installed"; exit 1 }
           Start-Sleep 5
+          $before = (Select-String '<version>(.*)</version>' "$home_\sq.version").Matches.Groups[1].Value
           Get-Process $env:APP -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 3
-          $run = Start-Process "$home_\$env:APP.exe" -ArgumentList '--update-from', (Resolve-Path Next).Path -PassThru
+          $run = Start-Process "$home_\$env:APP.exe" -ArgumentList '--update-from', (Resolve-Path $feed).Path -PassThru
           if (-not $run.WaitForExit(300000) -or $run.ExitCode) { Write-Output "::error title=Update::It failed with $($run.ExitCode)"; exit 1 }
           foreach ($wait in 1..60) {
             Start-Sleep 3
-            if (Select-String -Quiet '99\.0\.0' "$home_\sq.version" -ErrorAction SilentlyContinue) { $updated = $true; break }
+            if (Select-String -Quiet "<version>$([regex]::Escape($target))</version>" "$home_\sq.version" -ErrorAction SilentlyContinue) { $updated = $true; break }
           }
           if (-not $updated) { Write-Output "::error title=Update::The new version wasn't installed"; exit 1 }
           Start-Sleep 10
           if (-not (Get-Process $env:APP -ErrorAction SilentlyContinue)) { Write-Output "::error title=Update::It didn't start again"; exit 1 }
           Get-Process $env:APP | Stop-Process -Force
-          Write-Output "::notice title=Update::Installed $env:VERSION, updated it and it started again"
+          $global:LASTEXITCODE = 0
+          Write-Output "::notice title=Update::Installed $before, updated it to $target and it started again"
 
       - name: Publish
         run: |

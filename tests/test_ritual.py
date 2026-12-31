@@ -307,6 +307,23 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(len(self.tags("Headhunter", "Junk", dimmed=("Junk",))), 1)
         self.assertEqual(len(self.tags("Headhunter", "Junk", dimmed=("Junk",), skip=False)), 2)
 
+    def test_jackpots(self):
+        self.sold(Omen_of_Whittling=(1.52, 80))
+
+        def found(*names, least=50, dimmed=()):
+            rewards = [ritual.Reward(index, 0, 1, 1, (name,), 0.9, name in dimmed) for index, name in enumerate(names)]
+            kinds = {(name,): "unique" if name in self.uniques.prices else "trade" for name in names}
+            tags = make_tags(rewards, kinds, self.worth, 5, "exalted", True, least)
+            return [tag.reward.names[0] for tag in tags if tag.jackpot]
+
+        self.uniques.prices |= {"Costly": (60.0, 50)}
+        self.assertEqual(found("Headhunter", "Costly", "Omen of Whittling"), ["Headhunter", "Costly"])
+        self.assertEqual(found("Headhunter", "Costly", least=400), ["Headhunter"])
+        self.assertEqual(found("Headhunter", "Costly", least=0), [])
+        self.assertEqual(found("Costly", dimmed=("Costly",)), ["Costly"])  # the item filter never hides one
+        del self.uniques.prices["Headhunter"]
+        self.assertEqual(found("Headhunter", "Costly"), ["Headhunter", "Costly"])  # too few listed for a price
+
     def test_same_picture_with_different_prices_gets_no_price(self):
         self.uniques.prices |= {"One": (1.0, 50), "Two": (1.1, 50), "Three": (4.0, 50)}
         self.assertEqual(self.worth.divines(("One", "Two"), "unique"), 1.0)

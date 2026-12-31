@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 from . import ritual
 from .art import ArtLibrary, to_pixels
+from .jackpot import AROUND, EACH, draw_jackpot, is_jackpot
 from .panels import OVER_THE_GAME, on_screen
 from .settings import Settings
 from .widgets import css
@@ -52,6 +53,7 @@ class Tag:
     unit: str = ""
     good: bool = False  # worth the minimum
     best: bool = False
+    jackpot: bool = False
 
 
 def make_tags(
@@ -61,15 +63,16 @@ def make_tags(
     minimum: float,
     unit: str,
     skip_dimmed: bool,
+    jackpot: int = 0,
 ) -> list[Tag]:
-    """minimum counts in unit."""
+    """minimum counts in unit, and jackpot in divines. A jackpot always shows."""
     rates = worth.rates()
     tags, values = [], []
     for reward in rewards:
-        if skip_dimmed and reward.dimmed:
-            continue
         value = worth.divines(reward.names, kinds.get(reward.names, "")) if reward.names else None
-        tag = Tag(reward)
+        tag = Tag(reward, jackpot=is_jackpot(reward.names, value, jackpot))
+        if skip_dimmed and reward.dimmed and not tag.jackpot:
+            continue
         if value is not None:
             amount, tag.unit = in_best_unit(value, rates)
             tag.text = short_number(amount)
@@ -96,12 +99,14 @@ def draw_tag(painter: QPainter, tag: Tag, cell: float, orbs: dict[str, QPixmap])
         reward.column * cell, reward.row * cell,
         reward.width * cell, reward.height * cell,
     )  # fmt: skip
-    if tag.good:
+    if tag.jackpot:
+        draw_jackpot(painter, box, size)
+    elif tag.good:
         line = 2 * size
         painter.setPen(QPen(QColor("#e9c65c" if tag.best else "#c41e3a"), line))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(box.adjusted(line, line, -line, -line))
-    painter.setOpacity(1.0 if tag.good or not tag.unit else 0.72)
+    painter.setOpacity(1.0 if tag.good or tag.jackpot or not tag.unit else 0.72)
 
     font = QFont("Alegreya Sans", weight=QFont.Weight.Bold)
     font.setPixelSize(max(9, round(15 * size)))
@@ -141,6 +146,38 @@ class Labels(QWidget):
         self.only: ritual.Reward | None = None  # the reward under the mouse
         self.cell = CELL
         self.orbs: dict[str, QPixmap] = {}
+        self.timer = QTimer(self, interval=EACH)  # only runs for a jackpot
+        self.timer.timeout.connect(self._move)
+
+    def margin(self) -> int:
+        """Room around the grid, for a jackpot at its edge."""
+        return round(AROUND * self.cell / CELL)
+
+    def place(self, left: float, top: float) -> None:
+        around = self.margin()
+        self.setGeometry(
+            round(left) - around, round(top) - around,
+            round(ritual.COLUMNS * self.cell) + 2 + 2 * around, round(ritual.ROWS * self.cell) + 2 + 2 * around,
+        )  # fmt: skip
+
+    def show_tags(self, tags: list[Tag]) -> None:
+        self.tags = tags
+        if any(tag.jackpot for tag in tags):
+            self.timer.start()
+        else:
+            self.timer.stop()
+        self.update()
+
+    def _move(self) -> None:
+        """The next frame, drawing only the part that moves."""
+        if not self.isVisible():
+            return
+        around, cell = self.margin(), self.cell
+        for tag in self.tags:
+            if tag.jackpot and (self.only is None or tag.reward == self.only):
+                reward = tag.reward
+                box = QRectF(reward.column * cell, reward.row * cell, reward.width * cell, reward.height * cell)
+                self.update(box.toAlignedRect().adjusted(0, 0, 2 * around, 2 * around))
 
     def set_only(self, reward: ritual.Reward | None) -> None:
         if reward != self.only:
@@ -154,7 +191,10 @@ class Labels(QWidget):
             | QPainter.RenderHint.SmoothPixmapTransform
             | QPainter.RenderHint.TextAntialiasing
         )
-        for tag in self.tags:
+        around = self.margin()
+        painter.translate(around, around)
+        # Jackpots go last, so nothing covers their glow.
+        for tag in sorted(self.tags, key=lambda tag: tag.jackpot):
             # The game's tooltip covers the other rewards, so their prices would sit on top of it.
             if self.only is None or tag.reward == self.only:
                 draw_tag(painter, tag, self.cell, self.orbs)
@@ -257,7 +297,7 @@ class Reader(QRunnable):
         super().__init__()
         self.near = near
         self.number, self.image, self.art, self.worth = number, image, art, worth
-        self.options = settings.ritual_min, settings.ritual_unit, settings.skip_filtered
+        self.options = settings.ritual_min, settings.ritual_unit, settings.skip_filtered, settings.ritual_jackpot
         self.signals = _Signals()
 
     def run(self) -> None:
@@ -384,7 +424,7 @@ class RitualPrices(QObject):
         self.grid, self.rewards, self.reading = None, [], 0
         self.pause.stop()
         self.settle.stop()
-        self.labels.tags = []
+        self.labels.show_tags([])
         self.labels.hide()
         self._update_button()
 
@@ -473,14 +513,10 @@ class RitualPrices(QObject):
         if not self.labels.orbs:
             self.labels.orbs = {unit: QPixmap(str(path)) for unit, path in self.art.orbs.items()}
         left, top = place.left() + found.grid.left / scale, place.top() + found.grid.top / scale
-        self.labels.setGeometry(
-            round(left), round(top),
-            round(ritual.COLUMNS * self.labels.cell) + 2, round(ritual.ROWS * self.labels.cell) + 2,
-        )  # fmt: skip
-        self.labels.tags = found.tags
+        self.labels.place(left, top)
         self.labels.only = None
+        self.labels.show_tags(found.tags)
         self.labels.setVisible(bool(found.tags))
-        self.labels.update()
         self._update_button()
         if found.rewards and not found.tags:
             self.problem.emit("Your item filter dims all of these rewards.")
@@ -544,5 +580,4 @@ class RitualPrices(QObject):
         elif clicked and under:
             # Bought or put aside. Its price is of no more use either way.
             self.rewards = [reward for reward in self.rewards if reward != under]
-            self.labels.tags = [tag for tag in self.labels.tags if tag.reward != under]
-            self.labels.update()
+            self.labels.show_tags([tag for tag in self.labels.tags if tag.reward != under])

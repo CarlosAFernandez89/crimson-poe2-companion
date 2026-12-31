@@ -26,6 +26,7 @@ from . import APP_NAME, __version__, updates
 from .filter_help import FilterHelp
 from .itemparser import NotAnItem, parse_item, split_items
 from .expedition_view import MINIMUMS
+from .jackpot import AROUND, EACH, is_jackpot
 from .leveling_view import EXTRAS, WARN_ABOUT
 from .ritual import Reward
 from .ritual_view import CELL, Tag, draw_tag, short_number
@@ -46,7 +47,8 @@ TABS = {
     "price": ("Price check", ["listing", "percent"]),
     "leveling": ("Leveling", ["level_all", "level_league", "level_cues", "level_warn", "level_extra",
                               "level_read_only", "next_key", "level_x", "level_y"]),
-    "ritual": ("Ritual", ["rescan", "skip_filtered", "ritual_min", "ritual_unit", "keep_button",
+    "ritual": ("Ritual", ["rescan", "skip_filtered", "ritual_min", "ritual_unit", "ritual_jackpot",
+                          "keep_button",
                           "pin_read_only", "next_key", "pin_x", "pin_y", "scan_x", "scan_y"]),
     "expedition": ("Expedition", ["exp_hints", "exp_note", "exp_pass", "exp_lit", "exp_min", "exp_avoid", "exp_order",
                                   "exp_read_only", "exp_x", "exp_y"]),
@@ -70,45 +72,56 @@ TOOL_WIDTH = 240
 class RewardPreview(QWidget):
     """How the prices look with the current Ritual settings. The rewards are examples."""
 
-    WARES = [("Omen", 1.9, False), ("Belt", 0.42, False), ("Ring", 0.0121, False),
-             ("Boots", 0.0021, False), ("Shield", 0.03, True)]  # fmt: skip
+    WARES = [("Headhunter", 298, False), ("Omen", 1.9, False), ("Belt", 0.42, False), ("Ring", 0.0121, False),
+             ("Shield", 0.03, True)]  # fmt: skip
 
     def __init__(self, companion: Companion):
         super().__init__()
         self.app = companion
         self.cell = CELL * 1.25
-        self.setFixedSize(round(self.cell * len(self.WARES)) + 2, round(self.cell) + 2)
+        self.around = round(AROUND * self.cell / CELL)
+        self.setFixedSize(round(self.cell * (len(self.WARES) + 1)) + 2 + 2 * self.around, round(self.cell) + 2 + 2 * self.around)
+        self.timer = QTimer(self, interval=EACH)
+        self.timer.timeout.connect(self.update)
+
+    def showEvent(self, _event) -> None:
+        self.timer.start()
+
+    def hideEvent(self, _event) -> None:
+        self.timer.stop()
 
     def tags(self) -> list[Tag]:
         settings, rates = self.app.settings, self.app.worth.rates()
         least = settings.ritual_min * rates.get(settings.ritual_unit, 0)
         tags = []
-        for column, (_name, value, dimmed) in enumerate(self.WARES):
+        for column, (name, value, dimmed) in enumerate(self.WARES):
             if dimmed and settings.skip_filtered:
                 continue
             amount, unit = in_best_unit(value, rates)
-            tags.append(Tag(Reward(column, 0, 1, 1, ()), short_number(amount), unit, value >= least))
-        best = max((value for _, value, _ in self.WARES[:1]), default=0)
-        for tag in tags:
-            tag.best = tag.good and self.WARES[tag.reward.column][1] == best
+            jackpot = is_jackpot((name,), value, settings.ritual_jackpot)
+            place = Reward(column + (column > 0), 0, 1 + (not column), 1, ())  # the belt is two wide
+            tags.append(Tag(place, short_number(amount), unit, value >= least, jackpot=jackpot))
+        for tag in tags[:2]:  # the dearest one, and the dearest after a jackpot
+            tag.best = tag.good
         return tags
 
     def paintEvent(self, _event) -> None:
         orbs = {unit: QPixmap(str(path)) for unit, path in self.app.art.orbs.items() if path.is_file()}
         painter = QPainter(self)
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        painter.translate(self.around, self.around)
         font = QFont("Alegreya Sans")
         font.setPixelSize(round(15 * self.cell / CELL / 1.25))
         for column, (name, _value, dimmed) in enumerate(self.WARES):
-            box = QRectF(column * self.cell, 0, self.cell, self.cell)
+            box = QRectF((column + (column > 0)) * self.cell, 0, self.cell * (1 + (not column)), self.cell)
             painter.setPen(QColor("#3a2f28"))
             painter.setBrush(QColor("#0b0b2c" if dimmed else "#14151f"))
             painter.drawRect(box)
             painter.setFont(font)
             painter.setPen(QColor("#5d5a78" if dimmed else "#cfc3bc"))
-            painter.drawText(box.adjusted(0, px(8), 0, 0),
+            painter.drawText(box.adjusted(0, px(8 if column else 18), 0, 0),
                              Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, name)  # fmt: skip
-        for tag in self.tags():
+        for tag in reversed(self.tags()):
             if tag.unit not in orbs:
                 tag.text += {"divine": " div", "chaos": " ch", "exalted": " ex"}[tag.unit]
             draw_tag(painter, tag, self.cell, orbs)
@@ -503,7 +516,7 @@ class SettingsWindow(QWidget):
         self._heading("Reward prices")
         self.preview = RewardPreview(self.app)
         self.column.addWidget(self.preview)
-        self.column.addWidget(label("Example rewards. Gold is the best one, and red is worth your minimum.", "small"))
+        self.column.addWidget(label("Example rewards. Gold is the best one, and red is worth your minimum. A jackpot glows and moves.", "small"))
         least = QWidget()
         line = QHBoxLayout(least)
         line.setContentsMargins(0, 0, 0, 0)
@@ -520,6 +533,9 @@ class SettingsWindow(QWidget):
         line.addWidget(amount)
         line.addWidget(unit, 1)
         self._row("Frame rewards worth at least", "", least)
+        jackpot = Stepper("jackpot from", 0, 999, self.settings.ritual_jackpot, "divine")
+        jackpot.changed.connect(lambda value: self._change("ritual_jackpot", value))
+        self._row("Jackpot border from", "Headhunter and Mageblood always get it. 0 turns it off", jackpot)
         self._switch("Skip rewards my item filter dims", "", "skip_filtered")
         self._switch("Price the new rewards after a reroll", "", "rescan")
         self._switch("Keep a Price rewards button over the game", f"{self.settings.hotkey} does the same", "keep_button")

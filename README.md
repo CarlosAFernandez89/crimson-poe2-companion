@@ -73,6 +73,10 @@ themselves, about a second and a half later, because the game needs a moment to 
 new rewards. If they weren't there yet, the app says so and waits longer from then on. Each reward gets its price in divine, chaos or exalted, whichever fits.
 Esc or closing the window hides them.
 
+A **jackpot** gets a border that glows and moves: a Headhunter, a Mageblood, or anything worth
+at least 50 divine. The settings can change the amount, or turn it off with 0. Your item
+filter never hides one.
+
 The settings also have a button you can keep over the game.
 
 - A **gold frame** marks the most valuable reward, and a **red frame** the others
@@ -243,6 +247,7 @@ hotkey can't reach the game. Item text must come from an English game client.
 | `poe2_companion/smart.py` | Suggests mods and learns from your checks |
 | `poe2_companion/ritual.py`, `art.py` | Recognize Ritual rewards from their pictures |
 | `poe2_companion/ritual_view.py`, `worth.py` | Price button, labels and what a reward is worth |
+| `poe2_companion/jackpot.py` | The moving border on a jackpot |
 | `poe2_companion/ninja.py` | Prices of uniques |
 | `poe2_companion/web.py` | Downloads, through curl when Python can't connect |
 | `poe2_companion/ritual_guide.py`, `guide.py` | What the Ritual guide knows, and the guides' windows |

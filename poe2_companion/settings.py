@@ -41,6 +41,7 @@ class Settings:
     ritual_y: float = 5.0  # and from the top
     ritual_min: float = 5.0  # rewards worth less get no frame
     ritual_unit: str = "exalted"
+    ritual_jackpot: int = 50  # divines from which a reward gets the moving border, or 0 for never
     scan_x: float = 0.53  # the button's place, as a share of the game's size
     scan_y: float = 0.955
     guide_key: str = "Ctrl+G"  # opens the guides
