@@ -244,6 +244,9 @@ small script inside the page reads the prices it shows and writes a label under 
 nothing, and the prices don't leave the page. The app's sign-in is separate from your
 browser's.
 
+Sometimes the trade site checks that you're human first. The app shows that check as it is, for
+you to complete, and the search goes on after it. The app never answers it for you.
+
 If PoE 2 runs as administrator, start this app as administrator too, or the
 hotkey can't reach the game. Item text must come from an English game client.
 
