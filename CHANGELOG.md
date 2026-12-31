@@ -3,8 +3,11 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
-## 0.8.2
+## 0.8.1
 
+- When the trade site wants to check that you're human, the app shows the check
+  instead of saying the site didn't load. Once you pass it, the search goes on.
+- Other trade site errors say what went wrong, such as too many searches.
 - Settings: the key that ticks the next step moved to **General**, under Hotkeys. The leveling guide
   and the Ritual checklist share it.
 - Clearer names for the checklist settings on the **Ritual** tab.
