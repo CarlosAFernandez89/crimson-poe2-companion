@@ -113,7 +113,7 @@ jobs:
           # The same program under a higher number stands in for the next version.
           Copy-Item Releases Next -Recurse
           vpk pack --packId $env:APP --packVersion 99.0.0 --packDir "dist\$env:APP" --mainExe "$env:APP.exe" `
-            --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --outputDir Next --noPortable --noInst
+            --packTitle "Crimson PoE2 Companion" --packAuthors "Crimson" --outputDir Next --noPortable
           if ($LASTEXITCODE) { exit 1 }
           $setup = Get-ChildItem Releases -Filter *Setup.exe | Select-Object -First 1
           $run = Start-Process $setup.FullName --silent -PassThru
