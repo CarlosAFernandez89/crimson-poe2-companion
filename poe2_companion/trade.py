@@ -122,7 +122,7 @@ class SearchOptions:
     league: str
     listing: str = "securable"
     exact_base: bool = False
-    base_item: bool = False  # a white one to craft on, whatever this one has become
+    craft: str = ""  # "normal" or "magic": only this base in that rarity, to craft on
 
 
 def _loosen(value: float, better: int, percent: float, decimal: bool) -> float:
@@ -358,6 +358,21 @@ def build_base_filters(item: Item) -> list[Filter]:
     return rows
 
 
+def can_search_magic(item: Item) -> bool:
+    return can_search_base(item) and item.rarity == "Magic" and not item.unidentified
+
+
+def build_magic_filters(item: Item, percent: float = 10) -> list[Filter]:
+    """A blue one of this base: the same, plus its one or two mods. The good ones are ticked."""
+    mods = [row for row in build_filters(item, percent) if row.section in ("prefix", "suffix", "other")]
+    mods = [row for row in mods if row.tag != "total" and not row.fixed]
+    for row in mods:
+        # Local mods count here, because there's no DPS or defence number beside them.
+        good = row.tier is None or row.tier <= 2
+        row.enabled = good and not any(word in row.ref for word in _RARELY_MATTERS)
+    return build_base_filters(item) + sorted(mods, key=_item_order)
+
+
 @lru_cache(maxsize=1)
 def _rolls() -> dict:
     return json.loads((DATA_DIR / "rolls.json").read_text("utf-8"))
@@ -423,15 +438,15 @@ def build_query(item: Item, rows: list[Filter], options: SearchOptions) -> dict:
         else:
             query["name"] = item.name
         query["type"] = item.base
-    elif can_search_category(item) and not (options.exact_base or options.base_item):
+    elif can_search_category(item) and not (options.exact_base or options.craft):
         put("type_filters", "category", {"option": CATEGORY_IDS[item.category]})
     else:
         query["type"] = item.base
 
-    if item.unidentified and not options.base_item:
+    if item.unidentified and not options.craft:
         put("misc_filters", "identified", {"option": "false"})
     if item.rarity in ("Normal", "Magic", "Rare"):
-        put("type_filters", "rarity", {"option": "normal" if options.base_item else "nonunique"})
+        put("type_filters", "rarity", {"option": options.craft or "nonunique"})
         for flag in ("mirrored", "sanctified"):
             if flag not in item.flags:
                 put("misc_filters", flag, {"option": "false"})

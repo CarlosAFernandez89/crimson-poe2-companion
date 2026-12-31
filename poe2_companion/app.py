@@ -84,9 +84,11 @@ from .trade import (
     accept_lower,
     build_base_filters,
     build_filters,
+    build_magic_filters,
     can_add,
     can_search_base,
     can_search_category,
+    can_search_magic,
     is_bulk,
     search_url,
 )
@@ -516,10 +518,13 @@ class Overlay(GamePanel):
             card.addWidget(part)
         layout.addWidget(self.usual)
 
+        self.craft = ""  # which of the two is ticked, by the rarity it searches
         self.base_item = QCheckBox("Base item: white ones to craft on, no mods")
-        self.base_item.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.base_item.toggled.connect(self.change_base_item)
-        layout.addWidget(self.base_item)
+        self.magic_item = QCheckBox("Magic item: blue ones to craft on, with these mods")
+        for rarity, check in (("normal", self.base_item), ("magic", self.magic_item)):
+            check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            check.toggled.connect(lambda on, rarity=rarity: self.change_craft(rarity if on else ""))
+            layout.addWidget(check)
 
         self.buyer_line = QWidget()
         line = QHBoxLayout(self.buyer_line)
@@ -562,13 +567,15 @@ class Overlay(GamePanel):
         self._lowered = 0
         if self.suggestions:
             self._use(self.suggestions[0])
-        base = can_search_base(item)
-        self.other_filters = build_base_filters(item) if base else []
-        with QSignalBlocker(self.base_item):
-            self.base_item.setChecked(base and item.rarity == "Normal")
-        self.base_item.setVisible(base)
-        if self.base_item.isChecked():
-            self.filters, self.other_filters = self.other_filters, self.filters
+        self.lists = {"": self.filters}  # each choice keeps its own ticks
+        if can_search_base(item):
+            self.lists["normal"] = build_base_filters(item)
+        if can_search_magic(item):
+            self.lists["magic"] = build_magic_filters(item, self.settings.percent)
+        self.base_item.setVisible("normal" in self.lists)
+        self.magic_item.setVisible("magic" in self.lists)
+        own = item.rarity.lower()
+        self._set_craft(own if own in self.lists else "")
 
         self.title.setText(item.name)
         details = [item.base if item.base != item.name else "", item.item_class]
@@ -601,16 +608,22 @@ class Overlay(GamePanel):
             self.show_listings()
 
     def _show_choices(self) -> None:
-        """The choices about mods mean nothing for a white base."""
-        finished = not self.base_item.isChecked()
+        """Who would wear it means nothing for something to craft on."""
+        finished = not self.craft
         self.buyer_line.setVisible(finished and bool(self.suggestions))
         self.exact_base.setVisible(finished and can_search_category(self.item))
 
-    def change_base_item(self) -> None:
-        """Switch between this item and a white one of its base. Each keeps its own ticks."""
+    def _set_craft(self, rarity: str) -> None:
+        self.craft, self.filters = rarity, self.lists[rarity]
+        for name, check in (("normal", self.base_item), ("magic", self.magic_item)):
+            with QSignalBlocker(check):
+                check.setChecked(name == rarity)
+
+    def change_craft(self, rarity: str) -> None:
+        """Switch between this item and a white or blue one of its base."""
         for row in self.rows:
             row.apply()
-        self.filters, self.other_filters = self.other_filters, self.filters
+        self._set_craft(rarity)
         self._lowered = 0
         self._show_choices()
         self._fill_rows()
@@ -734,13 +747,13 @@ class Overlay(GamePanel):
         grid.setVerticalSpacing(px(4))
         grid.setColumnStretch(1, 1)
         line, section = 0, None
-        numbers = self.item.category in WEAPONS | ARMOUR
+        numbers = self.item.category in WEAPONS | ARMOUR and not self.craft
         shown = [] if is_bulk(self.item) else self.filters
         used = {row.section for row in shown}
         for name in SECTIONS:
             side = ADDING.get(name)
             # Kept until all are added, so there's always a place for the button.
-            addable = side and shown and not self.base_item.isChecked()
+            addable = side and shown and self.craft != "normal"
             choices = can_add(self.item, self.filters, name) if addable else []
             if name not in used and not choices:
                 continue
@@ -814,7 +827,7 @@ class Overlay(GamePanel):
     def search_again(self) -> None:
         for row in self.rows:
             row.apply()
-        if self.suggestions and not self.base_item.isChecked():
+        if self.suggestions and not self.craft:
             chosen = smart.picked_refs(self.filters)
             if self.lessons.learn_ticks(smart.slot_name(self.item), self.suggested, chosen):
                 self.suggested = chosen  # one correction is one lesson
@@ -825,7 +838,7 @@ class Overlay(GamePanel):
             league=self.settings.league,
             listing=self.settings.listing,
             exact_base=self.exact_base.isChecked(),
-            base_item=self.base_item.isChecked(),
+            craft=self.craft,
         )
         if not self.trade.isVisibleTo(self):
             self._show_trade(True)
@@ -862,9 +875,8 @@ class Overlay(GamePanel):
             row.apply()
         # What the item itself doesn't have is the first thing to do without.
         ticked = [row for row in self.filters if row.enabled]
-        base = self.base_item.isChecked()
-        if base:
-            wanted = ticked[::-1]
+        if self.craft:
+            wanted = ticked[::-1]  # item level last
         else:
             wanted = [row for row in ticked if row.added]
             wanted += smart.least_wanted(self.item, self.filters, self.lessons)
@@ -873,20 +885,24 @@ class Overlay(GamePanel):
             "Loosen the search one step to see the nearest items." if ticked else "Try again later.",
         )
         slack = self.settings.percent + 10 * (self._lowered + 1)
-        ranged = any(row.minimum is not None or row.maximum is not None for row in ticked)
-        if ranged and slack <= 50 and not base:
+        ranged = any(row.minimum is not None or row.maximum is not None for row in self._rolled(ticked))
+        if ranged and slack <= 50:
             self.trade.steps.addWidget(
                 button(f"Accept rolls up to {slack}% lower", lambda: self.lower_rolls(slack), "step")
             )
-        if len(ticked) > 1 or base:
+        if len(ticked) > 1 or self.craft:
             for row in wanted[:2]:
                 self.trade.steps.addWidget(
                     button(f"Leave out {row.label}", lambda row=row: self.leave_out(row), "step")
                 )
 
+    def _rolled(self, rows: list[Filter]) -> list[Filter]:
+        """A base's item level, quality and sockets aren't rolls, so they're never loosened."""
+        return [row for row in rows if not self.craft or row.section != "base"]
+
     def lower_rolls(self, percent: int) -> None:
         self._lowered += 1
-        for row in self.filters:
+        for row in self._rolled(self.filters):
             if row.enabled:
                 accept_lower(row, percent)
         self._fill_rows()

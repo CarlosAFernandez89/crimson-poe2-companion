@@ -46,6 +46,23 @@ Item Level: 79
 """
 
 
+BLUE = """Item Class: Bows
+Rarity: Magic
+Shocking Rider Bow of Ease
+--------
+Physical Damage: 36-61
+Lightning Damage: 5-82
+Attacks per Second: 1.30
+--------
+Item Level: 84
+--------
+{ Prefix Modifier "Shocking" (Tier: 1) \u2014 Damage, Elemental, Lightning, Attack }
+Adds 5(1-5) to 82(62-89) Lightning Damage
+{ Suffix Modifier "of Ease" (Tier: 1) \u2014 Attack, Speed }
+8(8-10)% increased Attack Speed
+"""
+
+
 class FakeTrade(QWidget):
     found, empty, sign_in = Signal(), Signal(), Signal()
 
@@ -123,6 +140,38 @@ class BaseItemSwitchTests(unittest.TestCase):
         self.assertEqual(self.labels(), before)
         self.assertTrue(self.visible(self.overlay.buyer))
         self.assertEqual(searches[-1], searches[0])
+
+    def test_blue_gear_opens_as_magic(self):
+        searches = self.show(BLUE)
+        magic, base = self.overlay.magic_item, self.overlay.base_item
+        self.assertEqual((magic.isChecked(), base.isChecked()), (True, False))
+        self.assertEqual(self.rarity(searches[-1]), "magic")
+        self.assertEqual(self.labels()[0], "Item level")
+        self.assertEqual(len(self.labels()), 3)
+        self.assertFalse(self.visible(self.overlay.buyer))
+        self.overlay.search_again()
+        self.assertEqual(self.learned, [])
+
+        base.click()  # only one of the two at a time
+        self.assertEqual((magic.isChecked(), base.isChecked()), (False, True))
+        self.assertEqual((self.rarity(searches[-1]), self.labels()), ("normal", ["Item level"]))
+        base.click()
+        self.assertEqual((magic.isChecked(), base.isChecked()), (False, False))
+        self.assertEqual(self.rarity(searches[-1]), "nonunique")
+        magic.click()
+        self.assertEqual(searches[-1], searches[0])
+
+    def test_magic_is_only_offered_on_blue_gear(self):
+        for text in (WHITE, RARE):
+            self.show(text)
+            self.assertFalse(self.visible(self.overlay.magic_item))
+
+    def test_lower_rolls_leave_the_item_level(self):
+        self.show(BLUE)
+        self.overlay.lower_rolls(30)
+        level, prefix, suffix = self.overlay.filters
+        self.assertEqual(level.minimum, 82)
+        self.assertLess(prefix.minimum, prefix.value * 0.75)
 
     def test_the_next_item_starts_over(self):
         self.show(RARE)

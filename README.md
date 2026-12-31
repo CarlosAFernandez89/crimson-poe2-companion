@@ -41,6 +41,9 @@ the program without an installer. Copies made this way don't update themselves.
    items with the same name by item level, quality and rune sockets. White gear opens with it
    on. Item level stops at 82, or 81 for wands and staves, because higher adds nothing. Quality
    above 20% and extra sockets are ticked for you.
+   On blue gear, **Magic item** does the same for blue items and keeps the mods. Tier 1 and 2
+   mods are ticked, and you can change that. Blue gear opens with it on. Untick it to compare
+   with every base and rarity.
 7. Click outside the overlay or press **Esc** to go back to the game. Until then
    your mouse and keyboard only affect the overlay.
 
