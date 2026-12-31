@@ -37,7 +37,11 @@ the program without an installer. Copies made this way don't update themselves.
 5. To look for something your item doesn't have, choose **Add prefix** or **Add suffix**.
    The list holds what that base can have, with the best tier. Type to search it. An empty
    box means any roll, and the cross removes the mod again.
-6. Click outside the overlay or press **Esc** to go back to the game. Until then
+6. For a white item to craft on, tick **Base item**. It ignores the mods and searches white
+   items with the same name by item level, quality and rune sockets. White gear opens with it
+   on. Item level stops at 82, or 81 for wands and staves, because higher adds nothing. Quality
+   above 20% and extra sockets are ticked for you.
+7. Click outside the overlay or press **Esc** to go back to the game. Until then
    your mouse and keyboard only affect the overlay.
 
 A **unique** opens in a small window with its price from poe.ninja, without asking the

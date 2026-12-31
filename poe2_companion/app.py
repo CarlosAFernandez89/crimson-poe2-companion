@@ -15,6 +15,7 @@ from PySide6.QtCore import (
     QPoint,
     QProcess,
     QRect,
+    QSignalBlocker,
     QSize,
     Qt,
     QTimer,
@@ -81,8 +82,10 @@ from .trade import (
     Filter,
     SearchOptions,
     accept_lower,
+    build_base_filters,
     build_filters,
     can_add,
+    can_search_base,
     can_search_category,
     is_bulk,
     search_url,
@@ -513,6 +516,11 @@ class Overlay(GamePanel):
             card.addWidget(part)
         layout.addWidget(self.usual)
 
+        self.base_item = QCheckBox("Base item: white ones to craft on, no mods")
+        self.base_item.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.base_item.toggled.connect(self.change_base_item)
+        layout.addWidget(self.base_item)
+
         self.buyer_line = QWidget()
         line = QHBoxLayout(self.buyer_line)
         line.setContentsMargins(0, 0, 0, 0)
@@ -554,6 +562,13 @@ class Overlay(GamePanel):
         self._lowered = 0
         if self.suggestions:
             self._use(self.suggestions[0])
+        base = can_search_base(item)
+        self.other_filters = build_base_filters(item) if base else []
+        with QSignalBlocker(self.base_item):
+            self.base_item.setChecked(base and item.rarity == "Normal")
+        self.base_item.setVisible(base)
+        if self.base_item.isChecked():
+            self.filters, self.other_filters = self.other_filters, self.filters
 
         self.title.setText(item.name)
         details = [item.base if item.base != item.name else "", item.item_class]
@@ -568,14 +583,13 @@ class Overlay(GamePanel):
             self.buyer.setItemData(
                 index, "Would want: " + ", ".join(suggestion.reasons), Qt.ItemDataRole.ToolTipRole
             )
-        self.buyer_line.setVisible(bool(self.suggestions))
 
         self._fill_rows()
         # Currency has nothing to choose, but a unique always has its price there.
         self.item_side.setVisible(bool(self.rows) or item.rarity == "Unique")
         self.exact_base.setText(f"Only {item.base}")
         self.exact_base.setChecked(False)
-        self.exact_base.setVisible(can_search_category(item))
+        self._show_choices()
         self.say("Not recognized, so not searched: " + "; ".join(item.unknown) if item.unknown else "")
         self._cursor = QCursor.pos()
         self.usual.setVisible(item.rarity == "Unique")
@@ -585,6 +599,22 @@ class Overlay(GamePanel):
             self.show_usual_price()
         else:
             self.show_listings()
+
+    def _show_choices(self) -> None:
+        """The choices about mods mean nothing for a white base."""
+        finished = not self.base_item.isChecked()
+        self.buyer_line.setVisible(finished and bool(self.suggestions))
+        self.exact_base.setVisible(finished and can_search_category(self.item))
+
+    def change_base_item(self) -> None:
+        """Switch between this item and a white one of its base. Each keeps its own ticks."""
+        for row in self.rows:
+            row.apply()
+        self.filters, self.other_filters = self.other_filters, self.filters
+        self._lowered = 0
+        self._show_choices()
+        self._fill_rows()
+        self.search()
 
     def show_price(self) -> bool:
         """Show the exchange's price. False if it's an item for the trade site."""
@@ -710,7 +740,8 @@ class Overlay(GamePanel):
         for name in SECTIONS:
             side = ADDING.get(name)
             # Kept until all are added, so there's always a place for the button.
-            choices = can_add(self.item, self.filters, name) if side and shown else []
+            addable = side and shown and not self.base_item.isChecked()
+            choices = can_add(self.item, self.filters, name) if addable else []
             if name not in used and not choices:
                 continue
             heading = label(ITEM_SECTIONS[name], "muted", wrap=False)
@@ -783,7 +814,7 @@ class Overlay(GamePanel):
     def search_again(self) -> None:
         for row in self.rows:
             row.apply()
-        if self.suggestions:
+        if self.suggestions and not self.base_item.isChecked():
             chosen = smart.picked_refs(self.filters)
             if self.lessons.learn_ticks(smart.slot_name(self.item), self.suggested, chosen):
                 self.suggested = chosen  # one correction is one lesson
@@ -794,6 +825,7 @@ class Overlay(GamePanel):
             league=self.settings.league,
             listing=self.settings.listing,
             exact_base=self.exact_base.isChecked(),
+            base_item=self.base_item.isChecked(),
         )
         if not self.trade.isVisibleTo(self):
             self._show_trade(True)
@@ -829,19 +861,24 @@ class Overlay(GamePanel):
         for row in self.rows:
             row.apply()
         # What the item itself doesn't have is the first thing to do without.
-        wanted = [row for row in self.filters if row.added and row.enabled]
-        wanted += smart.least_wanted(self.item, self.filters, self.lessons)
         ticked = [row for row in self.filters if row.enabled]
+        base = self.base_item.isChecked()
+        if base:
+            wanted = ticked[::-1]
+        else:
+            wanted = [row for row in ticked if row.added]
+            wanted += smart.least_wanted(self.item, self.filters, self.lessons)
         self.trade.show_instead(
             "Nobody is selling one like this",
             "Loosen the search one step to see the nearest items." if ticked else "Try again later.",
         )
         slack = self.settings.percent + 10 * (self._lowered + 1)
-        if any(row.minimum is not None or row.maximum is not None for row in ticked) and slack <= 50:
+        ranged = any(row.minimum is not None or row.maximum is not None for row in ticked)
+        if ranged and slack <= 50 and not base:
             self.trade.steps.addWidget(
                 button(f"Accept rolls up to {slack}% lower", lambda: self.lower_rolls(slack), "step")
             )
-        if len(ticked) > 1:
+        if len(ticked) > 1 or base:
             for row in wanted[:2]:
                 self.trade.steps.addWidget(
                     button(f"Leave out {row.label}", lambda row=row: self.leave_out(row), "step")
