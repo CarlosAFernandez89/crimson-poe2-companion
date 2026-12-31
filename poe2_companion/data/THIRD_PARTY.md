@@ -29,7 +29,8 @@ SOFTWARE.
 
 # Item names for the exchange, and mods
 
-`exchange.json` and `rolls.json` (the mods each base can have) come from RePoE's data for Path of Exile 2
+`exchange.json`, `rolls.json` (the mods each base can have) and `extras.json` (corruptions,
+runes and bases) come from RePoE's data for Path of Exile 2
 (https://github.com/repoe-fork/poe2), under the MIT License. The item names
 themselves belong to Grinding Gear Games.
 

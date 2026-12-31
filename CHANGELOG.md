@@ -3,12 +3,21 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
-## 0.7.6
+## 0.8.0
 
-- Price check: a **fractured** mod is now searched as fractured, so the listings are the ones it
-  really competes with. A tier 1 or 2 one is always ticked.
-- Each prefix and suffix has a type under it: any, fractured, crafted or desecrated. **Add prefix**
-  and **Add suffix** have the same choice at the top.
+The price check can now search for everything the trade site can.
+
+- **Fractured** mods are searched as fractured, and a tier 1 or 2 one is always ticked. Each
+  prefix and suffix has a type under it: any, fractured, crafted or desecrated.
+- New links to **set the base item** and to **add runes, allocations, corruptions** and the site's
+  **totals and counts**, such as total resistance or empty prefixes.
+- Every number has a least and a most.
+- **Buyout** price with its currency, always in sight.
+- **More filters** opens the rest of the site's filters. They keep working while it's closed, and
+  tags show which ones are on.
+- **Real value** writes what each listing's price is worth at today's rates, and says when it
+  costs more than one listed below it. You can turn it off above the listings.
+- **Finished item**, **White base** and **Blue base** at the top take the place of the two switches.
 
 ## 0.7.5
 

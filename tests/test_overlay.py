@@ -13,11 +13,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QEvent, Signal  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget  # noqa: E402
 
 from poe2_companion import app as companion  # noqa: E402
 from poe2_companion.itemparser import parse_item  # noqa: E402
 from poe2_companion.settings import Settings  # noqa: E402
+from poe2_companion.site_filters import BY_KEY  # noqa: E402
+from poe2_companion.worth import Worth  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 
@@ -92,7 +94,10 @@ class FakeTrade(QWidget):
     def __init__(self, _browser):
         super().__init__()
         self.page, self.status, self.url = None, QLabel(), ""
-        self.steps = QVBoxLayout(self)
+        self.steps, self.top = QVBoxLayout(), QHBoxLayout()
+        layout = QVBoxLayout(self)
+        layout.addLayout(self.top)
+        layout.addLayout(self.steps)
         self.searches = []
 
     def search(self, url):
@@ -101,6 +106,9 @@ class FakeTrade(QWidget):
 
     def fit(self, _width):
         pass
+
+    def show_values(self, values):
+        self.values = values
 
     def stop(self):
         pass
@@ -114,8 +122,9 @@ class OverlayTestCase(unittest.TestCase):
         self.learned = []
         lessons = companion.smart.Lessons(None, "L")
         lessons.learn_ticks = lambda *ticks: self.learned.append(ticks)
+        worth = Worth(SimpleNamespace(history=lambda *_: {}, hours=lambda _: []), None, "L")
         with mock.patch.object(companion, "TradePane", FakeTrade):
-            self.overlay = companion.Overlay(Settings(), lessons, None, None, SimpleNamespace())
+            self.overlay = companion.Overlay(Settings(), lessons, None, None, worth)
         self.addCleanup(self.close)
 
     def close(self):
@@ -192,37 +201,39 @@ class ModTypeTests(OverlayTestCase):
         self.assertIn(f"explicit.{self.SPIRIT}", self.ids(searches[-1]))
 
 
-class BaseItemSwitchTests(OverlayTestCase):
+class KindSwitchTests(OverlayTestCase):
+    def choose(self, kind):
+        self.overlay.kinds.buttons[kind].click()
+
     def test_white_gear_opens_as_a_base(self):
         searches = self.show(WHITE)
-        self.assertTrue(self.overlay.base_item.isChecked())
+        self.assertEqual(self.overlay.kinds.chosen, "normal")
         self.assertEqual(self.labels(), ["Item level", "Quality", "Rune sockets"])
         self.assertEqual(len(searches), 1)
         self.assertEqual(self.rarity(searches[0]), "normal")
 
     def test_switching_a_rare_there_and_back(self):
         searches = self.show(RARE)
-        self.assertFalse(self.overlay.base_item.isChecked())
+        self.assertEqual(self.overlay.kinds.chosen, "")
         self.assertTrue(self.visible(self.overlay.buyer))
         before = self.labels()
 
-        self.overlay.base_item.click()
+        self.choose("normal")
         self.assertEqual(self.labels(), ["Item level"])
         self.assertFalse(self.visible(self.overlay.buyer))
-        self.assertFalse(self.visible(self.overlay.exact_base))
+        self.assertIsNone(self.overlay.exact_base)
         self.assertEqual((searches[-1]["type"], self.rarity(searches[-1])), ("Prismatic Ring", "normal"))
         self.overlay.search_again()
         self.assertEqual(self.learned, [])  # says nothing about which mods matter
 
-        self.overlay.base_item.click()
+        self.choose("")
         self.assertEqual(self.labels(), before)
         self.assertTrue(self.visible(self.overlay.buyer))
         self.assertEqual(searches[-1], searches[0])
 
     def test_blue_gear_opens_as_magic(self):
         searches = self.show(BLUE)
-        magic, base = self.overlay.magic_item, self.overlay.base_item
-        self.assertEqual((magic.isChecked(), base.isChecked()), (True, False))
+        self.assertEqual(self.overlay.kinds.chosen, "magic")
         self.assertEqual(self.rarity(searches[-1]), "magic")
         self.assertEqual(self.labels()[0], "Item level")
         self.assertEqual(len(self.labels()), 3)
@@ -230,19 +241,17 @@ class BaseItemSwitchTests(OverlayTestCase):
         self.overlay.search_again()
         self.assertEqual(self.learned, [])
 
-        base.click()  # only one of the two at a time
-        self.assertEqual((magic.isChecked(), base.isChecked()), (False, True))
+        self.choose("normal")
         self.assertEqual((self.rarity(searches[-1]), self.labels()), ("normal", ["Item level"]))
-        base.click()
-        self.assertEqual((magic.isChecked(), base.isChecked()), (False, False))
+        self.choose("")
         self.assertEqual(self.rarity(searches[-1]), "nonunique")
-        magic.click()
+        self.choose("magic")
         self.assertEqual(searches[-1], searches[0])
 
     def test_magic_is_only_offered_on_blue_gear(self):
         for text in (WHITE, RARE):
             self.show(text)
-            self.assertFalse(self.visible(self.overlay.magic_item))
+            self.assertFalse(self.visible(self.overlay.kinds.buttons["magic"]))
 
     def test_lower_rolls_leave_the_item_level(self):
         self.show(BLUE)
@@ -253,9 +262,9 @@ class BaseItemSwitchTests(OverlayTestCase):
 
     def test_the_next_item_starts_over(self):
         self.show(RARE)
-        self.overlay.base_item.click()
+        self.choose("normal")
         searches = self.show(RARE)
-        self.assertFalse(self.overlay.base_item.isChecked())
+        self.assertEqual(self.overlay.kinds.chosen, "")
         self.assertEqual(searches[-1], searches[0])
 
     def test_nobody_sells_it(self):
@@ -263,6 +272,165 @@ class BaseItemSwitchTests(OverlayTestCase):
         self.overlay._offer_steps()
         steps = [step.text() for step in self.overlay.trade.findChildren(QPushButton)]
         self.assertEqual(steps, ["Leave out Rune sockets", "Leave out Quality"])
+
+
+class FullSearchTests(OverlayTestCase):
+    """Everything the trade site can search for, from the window."""
+
+    ALLOCATES = "enchant.stat_2954116742"
+
+    def pick(self, section, words):
+        self.overlay.pick_mod(section, self.overlay)
+        self.overlay.picker.box.setText(words)
+        self.overlay.picker._pick()
+        app.processEvents()
+
+    def last(self):
+        self.overlay.search_again()
+        return self.overlay.trade.searches[-1]
+
+    def option(self, query, group, name):
+        return query["filters"].get(group, {"filters": {}})["filters"].get(name)
+
+    def counts(self, query):
+        return [group for group in query["stats"] if group["type"] == "count"]
+
+    def test_corruptions(self):
+        self.show(FRACTURED)
+        self.pick("corruption", "level of all skills")
+        self.assertEqual(self.option(self.last(), "misc_filters", "corrupted"), {"option": "true"})
+        self.assertEqual(self.counts(self.last()), [])
+        self.pick("corruption", "rarity of items")
+        (group,) = self.counts(self.last())
+        self.assertEqual((group["value"], len(group["filters"])), ({"min": 1}, 2))
+        self.overlay._need("corruption", True)
+        self.assertEqual(self.counts(self.last()), [])
+        self.overlay.set_corrupted("false")
+        query = self.last()
+        self.assertEqual(self.option(query, "misc_filters", "corrupted"), {"option": "false"})
+        self.assertFalse(any(i.startswith("enchant.") for i in self.ids(query)))
+        # Ticking one again asks for corrupted items again.
+        next(row for row in self.overlay.rows if row.row.section == "corruption").check.click()
+        app.processEvents()
+        self.assertEqual(self.option(self.last(), "misc_filters", "corrupted"), {"option": "true"})
+
+    def test_allocations_and_runes(self):
+        self.show(FRACTURED)
+        self.pick("enchant", "allocates void")
+        self.assertIn(f"{self.ALLOCATES}|3492", self.ids(self.last()))
+        self.show(BLUE)
+        self.pick("enchant", "increased physical damage")
+        self.assertTrue(any(i.startswith("rune.") for i in self.ids(self.last())))
+
+    def test_setting_another_base(self):
+        self.show(FRACTURED)
+        self.pick("base", "solar amulet")
+        self.assertEqual(self.last()["type"], "Solar Amulet")
+        self.assertIn("+# to Spirit", self.labels())
+        self.assertNotIn("+7 to all Attributes", self.labels())
+        self.pick("base", "any base")
+        query = self.last()
+        self.assertNotIn("type", query)
+        self.assertIn("+7 to all Attributes", self.labels())
+        self.overlay.exact_base.click()
+        self.assertEqual(self.last()["type"], "Stellar Amulet")
+
+    def test_totals_take_over_from_single_mods(self):
+        self.show(FRACTURED)
+        cold = self.row("+37% to Cold Resistance")
+        cold.check.setChecked(True)
+        self.pick("total", "total elemental resistance")
+        self.assertFalse(self.row("+37% to Cold Resistance").check.isChecked())
+        self.pick("total", "empty suffix")
+        entries = {entry["id"]: entry.get("value") for entry in self.last()["stats"][0]["filters"]}
+        self.assertEqual(entries["pseudo.pseudo_total_elemental_resistance"], {"min": 33})
+        self.assertEqual(entries["pseudo.pseudo_number_of_empty_suffix_mods"], {"min": 2})
+
+    def test_least_and_most(self):
+        self.show(FRACTURED)
+        spirit = self.row("+50 to Spirit")
+        self.assertIsNone(spirit.high.value)
+        spirit.low.set(47)
+        spirit.high.set(49)
+        entries = {entry["id"]: entry.get("value") for entry in self.last()["stats"][0]["filters"]}
+        self.assertEqual(entries["fractured.stat_3981240776"], {"min": 47, "max": 49})
+
+    def test_buyout_price(self):
+        self.show(FRACTURED)
+        self.assertIsNone(self.option(self.last(), "trade_filters", "price"))
+        self.overlay.price_in.setCurrentIndex(self.overlay.price_in.findData("divine"))
+        self.overlay._change_currency()
+        self.overlay.price_high.set(2.5)
+        self.assertEqual(self.option(self.last(), "trade_filters", "price"), {"option": "divine", "max": 2.5})
+        self.show(RARE)  # the currency stays, the amounts don't
+        self.assertEqual(self.option(self.last(), "trade_filters", "price"), {"option": "divine"})
+        self.overlay.any_price()
+        self.assertIsNone(self.option(self.last(), "trade_filters", "price"))
+
+    def test_the_panel_stays_in_force_while_closed(self):
+        self.show(FRACTURED)
+        panel, hidden = self.overlay.panel, self.overlay.hidden
+        self.overlay.toggle_panel()
+        self.assertTrue(self.visible(panel))
+        panel._set(BY_KEY["trade_filters", "indexed"], {"option": "1day"})
+        panel._set(BY_KEY["req_filters", "lvl"], {"max": 60})
+        panel._set(BY_KEY["", "status"], {"option": "online"})
+        panel._match("2")
+        self.overlay.toggle_panel()
+        self.assertFalse(self.visible(panel))
+        for row in self.overlay.rows:
+            row.check.setChecked(row.row.section in ("prefix", "suffix"))
+        query = self.last()
+        self.assertEqual(self.option(query, "trade_filters", "indexed"), {"option": "1day"})
+        self.assertEqual(self.option(query, "req_filters", "lvl"), {"max": 60})
+        self.assertEqual(query["status"], {"option": "online"})
+        (group,) = self.counts(query)
+        self.assertEqual((group["value"], len(group["filters"])), ({"min": 2}, 4))
+        tags = [tag[0] for tag in hidden.tags()]
+        self.assertIn("Level needed up to 60", tags)
+        self.assertEqual(tags[-2:], ["Not mirrored", "Not sanctified"])
+        panel._reset()
+        self.assertEqual([tag[0] for tag in hidden.tags()], ["Not mirrored", "Not sanctified"])
+
+    def test_mods_it_must_not_have(self):
+        self.show(FRACTURED)
+        self.overlay.toggle_panel()
+        self.overlay.pick_unwanted(self.overlay)
+        self.overlay.picker.box.setText("maximum mana")
+        self.overlay.picker._pick()
+        unwanted = next(group for group in self.last()["stats"] if group["type"] == "not")
+        self.assertTrue(unwanted["filters"] and all(set(entry) == {"id"} for entry in unwanted["filters"]))
+
+    def test_every_filter_of_the_panel_opens(self):
+        for text in (FRACTURED, WHITE, BLUE, RARE):
+            self.show(text)
+            self.overlay.panel.hide()
+            self.overlay.toggle_panel()
+            self.overlay.panel.find.setText("tier")
+            self.assertTrue(any(not part.isHidden() for _words, parts in self.overlay.panel.parts for part in parts))
+            self.overlay.panel.find.clear()
+
+    def test_other_kinds_of_items_still_open(self):
+        unique = "Item Class: Amulets\nRarity: Unique\nAstramentis\nStellar Amulet\n--------\nItem Level: 80\n"
+        waystone = "Item Class: Waystones\nRarity: Rare\nDire Path\nWaystone (Tier 15)\n--------\nItem Level: 80\n"
+        with mock.patch.object(self.overlay, "show_price", return_value=False), \
+                mock.patch.object(self.overlay, "_fill_usual_price"):
+            for text in (unique, waystone):
+                self.show(text)
+                self.overlay.toggle_panel()
+                self.assertTrue(self.visible(self.overlay.panel))
+                self.assertEqual(self.option(self.last(), "misc_filters", "corrupted"), {"option": "false"})
+            self.show(unique)
+            self.pick("corruption", "level of all skills")
+            query = self.last()
+        self.assertEqual((query["name"], query["type"]), ("Astramentis", "Stellar Amulet"))
+        self.assertEqual(self.option(query, "misc_filters", "corrupted"), {"option": "true"})
+
+    def test_real_values_can_be_turned_off(self):
+        self.show(FRACTURED)
+        self.assertEqual(self.overlay.trade.values["each"]["divine orb"], 1)
+        self.overlay.real_values.click()
+        self.assertIsNone(self.overlay.trade.values)
 
 
 if __name__ == "__main__":

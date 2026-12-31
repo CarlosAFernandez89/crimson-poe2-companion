@@ -29,6 +29,8 @@ class Settings:
     listing: str = "securable"
     hotkey: str = "Ctrl+D"
     percent: int = 10  # how much worse than your item a listing may be
+    price_currency: str = ""  # what a buyout price is given in, by the trade site's name for it
+    real_values: bool = True  # write what each listing's price is worth beside it
     scale: int = 80  # size of text and windows, in percent
     on_stream: bool = True  # include the app in streams, recordings and screenshots
     stream_window: bool = False  # a window for OBS with a copy of the overlay

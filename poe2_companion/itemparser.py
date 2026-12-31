@@ -40,7 +40,7 @@ LINE_SUFFIXES = {
 UNSCALABLE = " \u2014 Unscalable Value"
 FLAGS = {
     "Corrupted": "corrupted",
-    "Twice Corrupted": "corrupted",
+    "Twice Corrupted": "twice corrupted",
     "Mirrored": "mirrored",
     "Sanctified": "sanctified",
     "Fractured Item": "fractured",
@@ -89,6 +89,7 @@ class Item:
     flags: set[str] = field(default_factory=set)
     props: dict[str, float] = field(default_factory=dict)
     uses: int | None = None
+    counts: dict[str, int] = field(default_factory=dict)  # mods of each kind, from a detailed copy
     price: tuple[float, str] | None = None  # (amount, currency) when listed
     mods: list[Mod] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
@@ -378,6 +379,9 @@ def _parse_mod_section(lines: list[str], item: Item, detailed: bool) -> None:
                 blocks[-1][1].append(line)
         for header, body in blocks:
             kind, affix, tier, increase = _parse_header(header)
+            names = {kind, affix, "affix", f"{kind} {affix}"} if affix else {kind}
+            for name in names - {"explicit"}:
+                item.counts[name] = item.counts.get(name, 0) + 1
             body = [_strip_suffix(line) for line in body]
             mods, unmatched = _match_lines(body, kind, item, affix, tier, increase)
             item.mods += mods
@@ -557,6 +561,8 @@ def parse_item(text: str) -> Item:
     for section in body:
         if section[0] in FLAGS:
             item.flags.add(FLAGS[section[0]])
+            if section[0] == "Twice Corrupted":
+                item.flags.add("corrupted")
         elif re.match(r"^(Unidentified|Grants Skill: |Note: )", section[0]):
             continue
         elif section[0].startswith("{") or not _parse_properties(section, item):
