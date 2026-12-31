@@ -42,13 +42,13 @@ if TYPE_CHECKING:
 HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "next_key": "Tick the next step"}
 TABS = {
     "general": ("General", ["league", "scale", "on_stream", "stream_window", "stream_solid", "hotkey", "guide_key",
-                             "commands"]),
+                             "next_key", "commands"]),
     "price": ("Price check", ["listing", "percent"]),
     "leveling": ("Leveling", ["level_all", "level_league", "level_cues", "level_warn", "level_extra",
-                              "level_read_only", "next_key", "level_x", "level_y"]),
+                              "level_read_only", "level_x", "level_y"]),
     "ritual": ("Ritual", ["rescan", "skip_filtered", "ritual_min", "ritual_unit", "ritual_jackpot",
                           "keep_button",
-                          "pin_read_only", "next_key", "pin_x", "pin_y", "scan_x", "scan_y"]),
+                          "pin_read_only", "pin_x", "pin_y", "scan_x", "scan_y"]),
     "expedition": ("Expedition", ["exp_hints", "exp_note", "exp_pass", "exp_lit", "exp_min", "exp_avoid", "exp_order",
                                   "exp_read_only", "exp_x", "exp_y"]),
 }  # fmt: skip
@@ -370,6 +370,7 @@ class SettingsWindow(QWidget):
         self._heading("Hotkeys")
         self._hotkey("hotkey", "The item under the mouse, or the open Ritual window")
         self._hotkey("guide_key", "")
+        self._hotkey("next_key", "For the leveling guide and the Ritual checklist")
         self._draw_commands()
         self._heading("Trade site")
         self._row("Your account", "A separate sign-in from your browser", button("Sign in", self.app.open_sign_in))
@@ -504,7 +505,6 @@ class SettingsWindow(QWidget):
                      "level_warn", WARN_ABOUT)  # fmt: skip
         self._switch("Read-only overlay", "Clicks go through to the game. Turn it off to tick steps with the mouse "
                      "and to drag it", "level_read_only")  # fmt: skip
-        self._hotkey("next_key", "The Ritual checklist uses it too. Only one of them is ever on the game")
         name = guide.journal.current or "your new character"
         self._row("Alt leveling", f"For {name}. Permanent rewards always stay required",
                   Switch("Alt leveling", guide.run.alt, lambda on: guide.set_alt(guide.run, on)))  # fmt: skip
@@ -549,10 +549,9 @@ class SettingsWindow(QWidget):
         self._switch("Price the new rewards after a reroll", "", "rescan")
         self._switch("Keep a Price rewards button over the game", f"{self.settings.hotkey} does the same", "keep_button")
 
-        self._heading("Guide")
-        self._switch("Read-only checklist when pinned", "Clicks go through to the game", "pin_read_only")
-        self._hotkey("next_key", "While the checklist is pinned")
-        self._row("Start the guide over", "Clears your ticks and the map counter",
+        self._heading("Ritual checklist")
+        self._switch("Read-only when pinned", "Clicks go through to the game", "pin_read_only")
+        self._row("Start the Ritual guide over", "Clears your ticks and the map counter",
                   button("Start over", self.start_over))  # fmt: skip
 
         self._heading("In the game")

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QGuiApplication, QIcon, QPainter, QPen, QPixmap, QScreen
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEngineLoadingInfo, QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,6 +24,7 @@ from .settings import Settings, app_dir
 from .widgets import button, clear, label, px, reveal
 from .winhotkey import client_area, foreground_window, game_is_focused, take_focus
 
+log = logging.getLogger(__name__)
 OVER_THE_GAME = (
     Qt.WindowType.Tool
     | Qt.WindowType.FramelessWindowHint
@@ -305,6 +307,18 @@ class OnGame(QWidget):
         self.moved.emit()
 
 
+def load_problem(code: int, wait: int = 0) -> tuple[str, str]:
+    """What to say when the trade page fails. The code is 0 when the site didn't answer."""
+    if not code:
+        return "The trade site didn't load", "Check your connection, then search again."
+    if code == 429:
+        pause = f"Wait {wait} seconds" if 0 < wait < 120 else f"Wait {-(-wait // 60)} minutes" if wait else "Wait a bit"
+        return "Too many searches", f"The trade site asks you to slow down. {pause}, then search again."
+    if code >= 500:
+        return "The trade site has a problem", f"It answered with error {code}. Try again in a few minutes."
+    return "The trade site refused the search", f"It answered with error {code}. Try Open in browser."
+
+
 class TradePane(QWidget):
     """The live trade page, with only its listings showing."""
 
@@ -316,6 +330,7 @@ class TradePane(QWidget):
         super().__init__()
         self.browser = browser
         self.url = ""
+        self.checking = False  # the page is asking whether a human is there
         self.values: dict | None = None  # currency rates for labels on the listings
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -337,7 +352,7 @@ class TradePane(QWidget):
         self.view = QWebEngineView(self)
         self.page = browser.new_page(self.view)
         self.page.setBackgroundColor(QColor("#120d0e"))
-        self.page.loadFinished.connect(self._page_loaded)
+        self.page.loadingChanged.connect(self._loading)
 
         self.instead = QWidget()  # shown in place of the page when it has no listings
         note = QVBoxLayout(self.instead)
@@ -367,7 +382,7 @@ class TradePane(QWidget):
 
     def search(self, url: str) -> None:
         self.watch.stop()
-        self.url = url
+        self.url, self.checking = url, False
         self.status.setText("Searching\u2026")
         self.results.setCurrentWidget(self.view)
         self.page.setUrl(QUrl.fromEncoded(url.encode("ascii")))
@@ -392,17 +407,46 @@ class TradePane(QWidget):
         if self.url:
             QDesktopServices.openUrl(QUrl.fromEncoded(self.url.encode("ascii")))
 
-    def _page_loaded(self, worked: bool) -> None:
+    def _loading(self, load: QWebEngineLoadingInfo) -> None:
+        if load.status() == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
+            self._page_loaded()
+        elif load.status() == QWebEngineLoadingInfo.LoadStatus.LoadFailedStatus and self.url:
+            self._page_failed(load)
+
+    def _page_loaded(self) -> None:
         self.watch.stop()
         address = self.page.url()
-        if not worked and self.url:
-            self.show_instead("The trade site didn't load", "Check your connection, then search again.")
-        elif address.host() == "www.pathofexile.com" and address.path().startswith("/trade2/"):
+        if address.host() == "www.pathofexile.com" and address.path().startswith("/trade2/"):
+            if self.checking:  # the player passed, and the site went on to the search
+                self.checking = False
+                self.status.setText("Searching\u2026")
             self.page.runJavaScript(self.browser.compact_script)
             self.page.runJavaScript(self.browser.values_script)
             self.show_values(self.values)
             self._empty_answers, self._asks_left = 0, 75  # about 30 seconds
             self.watch.start()
+
+    def _page_failed(self, load: QWebEngineLoadingInfo) -> None:
+        self.watch.stop()
+        answered = load.errorDomain() == QWebEngineLoadingInfo.ErrorDomain.HttpStatusCodeDomain
+        headers = {
+            bytes(name).lower(): bytes(values[0]).strip().lower()  # a header can come more than once
+            for name, values in load.responseHeaders().items()
+            if values
+        }
+        # The site's human check comes with an error code. Cloudflare marks it with this header.
+        self.checking = answered and headers.get(b"cf-mitigated") == b"challenge"
+        log.warning(
+            "The trade site didn't load: %s %s%s", "HTTP" if answered else load.errorDomain().name,
+            load.errorCode(), ", a human check" if self.checking else "",
+        )  # fmt: skip
+        if self.checking:
+            self.status.setText("Pass the site's human check to see listings")
+            self.results.setCurrentWidget(self.view)
+            return
+        wait = headers.get(b"retry-after", b"")
+        title, text = load_problem(load.errorCode() if answered else 0, int(wait) if wait.isdigit() else 0)
+        self.show_instead(title, text)
 
     def _ask_page(self) -> None:
         self._asks_left -= 1
