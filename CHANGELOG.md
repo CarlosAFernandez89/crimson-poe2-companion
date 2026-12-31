@@ -3,6 +3,10 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.7.3
+
+- When your league ends, the app no longer mistakes the old Early Access league for a new one.
+
 ## 0.7.2
 
 - The list of leagues comes from GGG's exchange feed, so a new league shows up by itself, about

@@ -20,6 +20,15 @@ class LeagueTests(unittest.TestCase):
         self.assertEqual(running(seen), [NEW, "Event", "HC " + NEW, "Standard", "Hardcore"])
         self.assertEqual(running({}), ["Standard", "Hardcore"])
 
+    def test_early_access_is_not_a_new_league(self):
+        # As in the real feed on 30 December 2026.
+        seen = {"Early Access": (START, 94), "Standard": (START, 26), OLD: (START, 684), "HC " + OLD: (START, 340)}
+        self.assertEqual(running(seen), [OLD, "HC " + OLD, "Standard", "Hardcore", "Early Access"])
+        for ended in (OLD, "HC " + OLD):
+            del seen[ended]
+            self.assertEqual(next_league(ended, seen), "")
+        self.assertEqual(next_league("Early Access", seen | {NEW: (START, 700)}), "")
+
     def test_private_leagues_stay_out(self):
         markets = [{"league": name} for name in (NEW, NEW, "My friends (PL12345)", "Standard")] + [{}]
         self.assertEqual(public(markets), {NEW: 2, "Standard": 1})

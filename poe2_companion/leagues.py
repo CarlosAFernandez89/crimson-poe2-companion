@@ -19,8 +19,13 @@ def is_private(name: str) -> bool:
     return bool(_PRIVATE.search(name))
 
 
+def is_permanent(name: str) -> bool:
+    """These never end. Early Access holds the characters from before 1.0."""
+    return name in PERMANENT or "Early Access" in name
+
+
 def is_hardcore(name: str) -> bool:
-    return name == "Hardcore" or name.startswith("HC ")
+    return name.startswith(("HC ", "Hardcore"))
 
 
 def public(markets: list[dict]) -> dict[str, int]:
@@ -38,14 +43,15 @@ def running(seen: Seen) -> list[str]:
     newest = max((hour for hour, _markets in seen.values()), default=0)
     names = [name for name, (hour, _markets) in seen.items() if hour > newest - GONE_AFTER and name not in PERMANENT]
     names.sort(key=lambda name: (is_hardcore(name), -seen[name][1], name))
-    return [*names, *PERMANENT]
+    older = [name for name in names if is_permanent(name)]
+    return [*(name for name in names if name not in older), *PERMANENT, *older]
 
 
 def next_league(league: str, seen: Seen) -> str:
     """The one to go on with when this league has ended, or nothing."""
-    if league in PERMANENT or is_private(league):
+    if is_permanent(league) or is_private(league):
         return ""
     names = running(seen)
     if league in names:
         return ""
-    return next((name for name in names if name not in PERMANENT and is_hardcore(name) == is_hardcore(league)), "")
+    return next((name for name in names if not is_permanent(name) and is_hardcore(name) == is_hardcore(league)), "")
