@@ -181,7 +181,11 @@ zone you're in and goes away once you reach maps. It follows the game's own log 
   conversations you click through.
 - **Ctrl+N** ticks the highlighted step and moves to the next one, for everything the game
   doesn't log. The overlay says under the step whether it needs the key or ticks itself.
-- **Ctrl+M** goes back a step: it takes back the last tick in the zone you're in.
+- **Ctrl+M** goes back a step: it takes back the last tick or skip in the zone you're in.
+- **Ctrl+B** skips a step you won't do, without ticking it. In the Trial of the Sekhemas and the
+  Trial of Chaos it skips the whole trial, also when the trial is what comes next. The guide
+  stops asking about skipped steps. They're marked in their act, and a skipped reward is under
+  **Rewards**, where you can still say you have it.
 
 If you leave a zone without a permanent reward, a warning shows up a minute later. **Check
 for missing rewards** in the guide lists what a character lacks and how to get it, and

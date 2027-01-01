@@ -12,6 +12,8 @@ What a step waits for, in leveling.json:
   clear   leaving this side area after its boss spoke, or after a while without dialogue
   talk    all of these have spoken
   fight   they spoke, and then you left alive. Inside says in which side area
+A skipped step is out of the way like a finished one, but the log can still finish it.
+Skipping any part of an optional section, which the trials are, skips all of it.
 A section's "after" lists areas that come first, for a zone the route visits twice.
 """
 
@@ -43,6 +45,7 @@ TOWNS = {"G1_town", "G2_town", "G3_town", "G4_town", "G5_town", "G6_town", END}
 PAID_IN = {"G1_13_1": "G1_town", "G2_8": "G2_town", "G4_2_2": "G4_town", "G5_6": "G5_town"}
 
 LOGGED, SPOKEN, PASSED, TICKED = "log", "speech", "passed", "you"  # how a step got ticked
+SKIPPED = "skipped"  # not done, and not going to be
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,7 @@ class Section:
     cue: str
     steps: tuple[Step, ...]
     after: tuple[str, ...] = ()
+    optional: bool = False  # the campaign goes on without it
 
 
 @lru_cache(maxsize=1)
@@ -151,6 +155,7 @@ class Run:
     undo: set[str] = field(default_factory=set)  # steps that leaving it ticked
     paid: set[int] = field(default_factory=set)  # left the town that hands over the reward
     since: dict[str, float] = field(default_factory=dict)  # when a reward became late
+    given_up: set[int] = field(default_factory=set)  # optional sections that were skipped
     told: set[str] = field(default_factory=set)  # already warned about
     alt: bool = False
     hunting: bool = False  # show the missing rewards on the game
@@ -193,10 +198,38 @@ class Run:
         return True
 
     def tick(self, key: str, how: str = TICKED) -> None:
+        if self.done.get(key) == SKIPPED and how != PASSED:
+            del self.done[key]
         self.done.setdefault(key, how)
 
     def untick(self, key: str) -> None:
-        self.done.pop(key, None)
+        """Also takes back a skip, with everything that was skipped along with it."""
+        place = self.trial_of(key)
+        if self.done.pop(key, None) == SKIPPED and place in self.given_up:
+            self.given_up.discard(place)
+            self.closed.discard(place)
+            for step in route()[place].steps:
+                if self.done.get(step.key) == SKIPPED:
+                    del self.done[step.key]
+
+    def skip(self, key: str) -> None:
+        place = self.trial_of(key)
+        if place is not None and place not in self.closed:
+            self.given_up.add(place)
+            self.closed.add(place)
+            for step in route()[place].steps:
+                self.tick(step.key, SKIPPED)
+        self.tick(key, SKIPPED)
+
+    def trial_of(self, key: str) -> int | None:
+        """The optional section that a step is in, or that it's the way to."""
+        for place, section in enumerate(route()):
+            if section.optional and (place == _place(key) or section.area in steps()[key].on.get("visit", ())):
+                return place
+        return None
+
+    def got(self, step: Step) -> bool:
+        return self.done.get(step.key, SKIPPED) != SKIPPED
 
     def _enter(self, area: str, now: float) -> None:
         was, self.area = self.area, area
@@ -219,7 +252,8 @@ class Run:
         self.peek = False
         if area == before or not in_campaign(raw):
             return
-        if area != self.section.area and any(raw in step.on.get("visit", ()) for step in self._open(self.here)):
+        if area != self.section.area and any(raw in step.on.get("visit", ()) for step in self._open(self.here)
+                                                if step.key not in self.done):  # fmt: skip
             self.peek = True
             return
         target = self._section_in(area)
@@ -230,7 +264,8 @@ class Run:
             self._go(target, now)
 
     def _open(self, place: int) -> list[Step]:
-        return [step for step in route()[place].steps if step.key not in self.done]
+        """Steps the log can still finish."""
+        return [step for step in route()[place].steps if not self.got(step)]
 
     def _started(self) -> list[int]:
         return sorted((self.been | {self.here}) - self.closed)
@@ -239,7 +274,7 @@ class Run:
         """What leaving an area finishes."""
         self._came_back(area)
         for step in steps().values():
-            if area in step.on.get("clear", ()) and self.done.get(step.key) in (None, PASSED):
+            if area in step.on.get("clear", ()) and self.done.get(step.key) in (None, PASSED, SKIPPED):
                 if self._fought(step) if "fight" in step.on and self.voices else stayed >= FIGHT:
                     self.done[step.key] = LOGGED
         for step in self._open(self.here):
@@ -255,7 +290,7 @@ class Run:
     def _arrived(self, area: str) -> None:
         for place in self._started():
             going = self._open(place)
-            if any(area in step.on.get("visit", ()) for step in going):
+            if any(area in step.on.get("visit", ()) for step in going if step.key not in self.done):
                 continue  # first only for the waypoint
             for step in going:
                 if area in step.on.get("enter", ()):
@@ -360,15 +395,16 @@ class Run:
         sections, here = route(), INSIDE.get(self.area, self.area)
         still = [
             (i, step.key) for i, section in enumerate(sections) for step in section.steps
-            if step.permanent == "points" and step.key not in self.done
+            if step.permanent == "points" and not self.got(step)
         ]  # fmt: skip
         if not still:
             return
+        still.sort(key=lambda row: row[1] in self.done)  # skipped ones last
         been = self.been | self.closed | {self.here}
         likely = [row for row in still if sections[row[0]].area == here]
         likely += [row for row in still if PAID_IN.get(sections[row[0]].area) == here and row[0] in been]
         likely += [row for row in still if row[0] == self.here]
-        likely += [row for row in reversed(still) if row[0] in been]
+        likely += sorted((row for row in reversed(still) if row[0] in been), key=lambda row: row[1] in self.done)
         self.tick((likely or still)[0][1], LOGGED)
 
     def _heard(self, name: str) -> None:
@@ -384,7 +420,7 @@ class Run:
                     continue
                 if self.done.get(step.key) in (LOGGED, SPOKEN):
                     self.untick(step.key)  # left without winning
-            elif step.key in self.done or not all(other.casefold() in self.heard for other in step.on["talk"]):
+            elif self.got(step) or not all(other.casefold() in self.heard for other in step.on["talk"]):
                 continue
             else:
                 self.tick(step.key, SPOKEN)
@@ -394,7 +430,9 @@ class Run:
     def _got_past(self, count: int) -> None:
         """Ticks earlier steps that no event of their own will ever finish."""
         for step in self.section.steps[:count]:
-            if not (step.permanent or step.optional or step.league) and (not step.on or self._fought(step)):
+            if step.permanent or step.optional or step.league or step.key in self.done:
+                continue
+            if not step.on or self._fought(step):
                 self.tick(step.key, SPOKEN)
 
     # -------------------------------------------------------- rewards

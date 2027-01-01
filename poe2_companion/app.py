@@ -1252,6 +1252,7 @@ class Companion(QObject):
     craft_pressed = Signal()
     next_pressed = Signal()
     back_pressed = Signal()
+    skip_pressed = Signal()
     command_pressed = Signal(str)
     escape_pressed = Signal()
     prices_changed = Signal()
@@ -1311,6 +1312,7 @@ class Companion(QObject):
         self.craft_pressed.connect(self.toggle_craft)
         self.next_pressed.connect(self.next_step)
         self.back_pressed.connect(self.undo_step)
+        self.skip_pressed.connect(self.leveling.skip_step)
         self.command_pressed.connect(self.send_command)
         self.escape_pressed.connect(self._escape)
         self.prices_changed.connect(self.overlay.prices_updated)
@@ -1501,6 +1503,7 @@ class Companion(QObject):
             ),
             "next_key": (self.next_pressed.emit, has_steps),
             "back_key": (self.back_pressed.emit, has_steps),
+            "skip_key": (self.skip_pressed.emit, lambda: self.leveling.active and game_is_focused()),
         }[name]
         try:
             hotkey = GlobalHotkey(getattr(self.settings, name), action, when=when)

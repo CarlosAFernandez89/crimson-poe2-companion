@@ -242,7 +242,10 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(Settings.load(path).next_key, "Ctrl+N")
             self.assertEqual(Settings.load(path).back_key, "Ctrl+M")
             path.write_text('{"commands": [["ctrl+m", "/hideout"]], "version": 3}', "utf-8")
-            self.assertEqual(Settings.load(path).back_key, "Ctrl+B")
+            self.assertEqual(Settings.load(path).back_key, "Ctrl+J")
+            self.assertEqual(Settings.load(path).skip_key, "Ctrl+B")
+            path.write_text('{"back_key": "Ctrl+B"}', "utf-8")
+            self.assertEqual(Settings.load(path).skip_key, "Ctrl+J")
 
 
 class PriceTextTests(unittest.TestCase):

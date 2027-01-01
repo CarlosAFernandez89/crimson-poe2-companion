@@ -3,6 +3,12 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.3
+
+- New key: **Ctrl+B** skips a step of the **leveling guide** that you won't do. In the two
+  Ascendancy trials it skips the whole trial. **Ctrl+M** takes a skip back, and skipped rewards
+  stay listed under **Rewards**. You can change the key in the settings.
+
 ## 0.9.2
 
 - The **leveling guide** shows under the highlighted step whether it ticks itself or needs

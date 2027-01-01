@@ -49,6 +49,7 @@ class Settings:
     guide_key: str = "Ctrl+G"  # opens the guides
     next_key: str = "Ctrl+N"  # ticks the next step of the pinned checklist
     back_key: str = "Ctrl+M"  # takes back the last tick
+    skip_key: str = "Ctrl+B"  # passes over a step without ticking it
     craft_key: str = "Ctrl+T"  # opens the crafting window
     pin_read_only: bool = True  # clicks go through the pinned checklist to the game
     pin_x: float = 0.006  # its place, as a share of the game's size
@@ -107,11 +108,12 @@ class Settings:
                 settings.hotkey = "Ctrl+D"
             if before < 3 and settings.next_key == "Alt+N":
                 settings.next_key = "Ctrl+N"
-            if "back_key" not in saved:  # new in 0.9.2, so the player may use those keys already
-                used = {settings.hotkey, settings.guide_key, settings.next_key, settings.craft_key}
-                used = {key.lower() for key in used | {key for key, _ in settings.commands}}
-                free = (key for key in ("Ctrl+M", "Ctrl+B", "Ctrl+J", "Ctrl+K", "Ctrl+U") if key.lower() not in used)
-                settings.back_key = next(free, cls.back_key)
+            keys = ("hotkey", "guide_key", "craft_key", "next_key", "back_key", "skip_key")
+            for new in {"back_key", "skip_key"} - saved.keys():  # the player may use those keys already
+                used = {getattr(settings, name).lower() for name in keys if name != new}
+                used |= {key.lower() for key, _ in settings.commands}
+                free = (key for key in (getattr(cls, new), "Ctrl+J", "Ctrl+K", "Ctrl+U") if key.lower() not in used)
+                setattr(settings, new, next(free, getattr(cls, new)))
             settings.version = cls.version
         return settings
 
