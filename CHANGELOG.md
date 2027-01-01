@@ -3,6 +3,11 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.4
+
+- **Leveling guide:** talking to Alva and taking the waypoint next to her is now the first step
+  of Jungle Ruins, before Mighty Silverfist. It was in Infested Barrens. Your ticks are kept.
+
 ## 0.9.3
 
 - New key: **Ctrl+B** skips a step of the **leveling guide** that you won't do. In the two

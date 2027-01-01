@@ -47,6 +47,10 @@ PAID_IN = {"G1_13_1": "G1_town", "G2_8": "G2_town", "G4_2_2": "G4_town", "G5_6":
 LOGGED, SPOKEN, PASSED, TICKED = "log", "speech", "passed", "you"  # how a step got ticked
 SKIPPED = "skipped"  # not done, and not going to be
 
+# Steps are saved by their place in the route, so moving one in leveling.json needs a line here.
+# Each is one change: where a step was, and where it is now.
+MOVES = (("46.0", "43.0"),)
+
 
 @dataclass(frozen=True)
 class Event:
@@ -127,6 +131,20 @@ def _names() -> frozenset[str]:
     return frozenset(
         name.casefold() for step in steps().values() for name in step.on.get("talk", []) + step.on.get("fight", [])
     )
+
+
+def _moved(key: str, moves: tuple[tuple[str, str], ...]) -> str:
+    """What a step saved before these moves is called now."""
+    for source, target in moves:
+        if key == source:
+            key = target
+            continue
+        place, count = map(int, key.split("."))
+        (out, out_count), (into, into_count) = (map(int, end.split(".")) for end in (source, target))
+        count -= place == out and count > out_count
+        count += place == into and count >= into_count
+        key = f"{place}.{count}"
+    return key
 
 
 def _place(key: str) -> int:
@@ -532,7 +550,7 @@ class Run:
         return {
             option.name: sorted(value) if isinstance(value := getattr(self, option.name), set) else value
             for option in fields(self)
-        }
+        } | {"moves": len(MOVES)}
 
     @classmethod
     def read(cls, row: dict) -> Run:
@@ -542,6 +560,11 @@ class Run:
             row["been"] = [*row["closed"], row["here"]]
             row["spent"] = dict.fromkeys(row["seen"], float(QUICK))
             row["came"] = row["played"]
+        moves = MOVES[row.get("moves", 0):]
+        for name in ("done", "since"):
+            row = row | {name: {_moved(key, moves): value for key, value in row.get(name, {}).items()}}
+        for name in ("undo", "told"):
+            row = row | {name: [_moved(key, moves) for key in row.get(name, ())]}
         for option in fields(cls):
             value, now = row.get(option.name), getattr(run, option.name)
             if isinstance(now, set) and isinstance(value, list):

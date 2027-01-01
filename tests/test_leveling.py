@@ -254,6 +254,21 @@ class RunTests(unittest.TestCase):
         self.assertTrue(run.over)
 
 
+class MovedStepTests(unittest.TestCase):
+    """Progress from before a step moved in the route keeps its ticks."""
+
+    def test_every_tick_stays_with_its_step(self):
+        before = {"46.0": "43.0", "43.0": "43.1", "43.1": "43.2", "43.2": "43.3", "46.1": "46.0", "46.3": "46.2"}
+        for old, new in (before | {"45.0": "45.0", "47.3": "47.3"}).items():
+            row = Run(here=43, been={43}, done={old: "you"}, undo={old}, since={old: 1.0}, told={old}).saved()
+            del row["moves"]
+            run = Run.read(row)
+            self.assertEqual((run.done, run.undo, run.since, run.told), ({new: "you"}, {new}, {new: 1.0}, {new}))
+            self.assertEqual(Run.read(run.saved()), run)
+        self.assertIn("Alva", know.steps()["43.0"].plain)
+        self.assertIn("Silverfist", know.steps()["43.1"].plain)
+
+
 class JournalTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

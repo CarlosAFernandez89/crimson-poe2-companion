@@ -1689,6 +1689,14 @@
    "cue": "Explorer camps. The jungle's explorer camps are no longer just vendors. Talk to the explorers \u2014 they point you toward the next area, and the destination is revealed on your minimap. Cuts most of the wandering out of the act.",
    "steps": [
     {
+     "text": "Find/talk [b]Alva[/b], take WP near her",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
+    },
+    {
      "text": "Kill [b]Mighty Silverfist[/b]",
      "reward": "+2 passive points",
      "permanent": "points",
@@ -1780,14 +1788,6 @@
    "levels": "31\u201332",
    "cue": "",
    "steps": [
-    {
-     "text": "Find/talk [b]Alva[/b], take WP near her",
-     "on": {
-      "talk": [
-       "Alva"
-      ]
-     }
-    },
     {
      "text": "Troubled Camp ([b]Sebastian Carroway[/b])",
      "reward": "Guaranteed Rare Boots",
