@@ -10,7 +10,9 @@ The app shows these notes with each update. A new version here and in
 - **Alt leveling** leaves out The Molten Vault and the steps around it. Only your first
   character needs the Forgemaster's Bench.
 - In Aggorat, the Sacrificial Altar can be at the top left or the top right of the map, and the way
-  to The Black Chambers is at the top.
+  to   to The Black Chambers is at the top.
+- Act IV names the island to sail to next: Whakapanu Island first, and the Abandoned Prison after
+  Shrike Island.
 
 ## 0.9.3
 

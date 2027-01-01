@@ -2448,7 +2448,7 @@
      }
     },
     {
-     "text": "Give the [b]Boat Charter[/b] to [b]Makoru[/b] on ship, choose destination",
+     "text": "Give the [b]Boat Charter[/b] to [b]Makoru[/b] on ship, sail to [b]Whakapanu Island[/b]",
      "on": {
       "enter": [
        "G4_3_1",
@@ -2564,7 +2564,7 @@
      "reward": "Fragment"
     },
     {
-     "text": "Talk to [b]Hooded One[/b], TP, sail next",
+     "text": "Talk to [b]Hooded One[/b], TP, sail to [b]Abandoned Prison[/b]",
      "on": {
       "talk": [
        "The Hooded One"
