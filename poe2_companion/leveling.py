@@ -66,6 +66,7 @@ class Step:
     text: str  # with [b] around names
     reward: str = ""
     optional: bool = False
+    main: bool = False  # only a league's first character does it
     league: bool = False
     permanent: str = ""  # points if the game logs it, other if it doesn't
     short: str = ""
@@ -335,7 +336,8 @@ class Run:
             return False
         if section.area not in TOWNS:
             return place <= self.joined or all(self.spent.get(area, 0) >= QUICK for area in section.after)
-        before = next((i for i in range(place - 1, -1, -1) if sections[i].area not in TOWNS), 0)
+        zones = (i for i in range(place - 1, -1, -1) if sections[i].area not in TOWNS and not self._pointless(i))
+        before = next(zones, 0)
         if place in self.been or sections[before].act < section.act or section.area == END:
             return True
         if section.act > self.section.act:  # straight to a later act's town
@@ -495,7 +497,12 @@ class Run:
 
     def spare(self, step: Step) -> bool:
         """A step an alt can leave out."""
-        return self.alt and step.optional
+        return self.alt and (step.optional or step.main)
+
+    def _pointless(self, place: int) -> bool:
+        """Whether an alt can leave out the whole section, and it's not for side content."""
+        steps_here = route()[place].steps
+        return all(self.spare(step) for step in steps_here) and any(step.main for step in steps_here)
 
     def left(self, league: bool = True, extra: bool = True, place: int | None = None) -> list[Step]:
         """Steps still to do in a section, starting with the ones for the side area you're in."""
@@ -525,7 +532,7 @@ class Run:
     def then(self) -> Section | None:
         """The section after this one. Ones that wait for a skipped section come after it."""
         sections = route()
-        later = [i for i in range(self.here + 1, len(sections)) if i not in self.closed]
+        later = [i for i in range(self.here + 1, len(sections)) if i not in self.closed and not self._pointless(i)]
         if not later:
             return None
         first = later[0]

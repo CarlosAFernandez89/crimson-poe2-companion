@@ -2114,6 +2114,7 @@
     },
     {
      "text": "Find [b]The Molten Vault[/b] \u2192 take WP \u2192 return",
+     "main": true,
      "on": {
       "visit": [
        "G3_9"
@@ -2126,7 +2127,8 @@
      "optional": true
     },
     {
-     "text": "TP to [b]The Molten Vault[/b] (1st char) or town",
+     "text": "TP to [b]The Molten Vault[/b]",
+     "main": true,
      "on": {
       "enter": [
        "G3_9",
@@ -2144,7 +2146,8 @@
    "cue": "",
    "steps": [
     {
-     "text": "(1st char) Kill [b]Mektul, the Forgemaster[/b]",
+     "text": "Kill [b]Mektul, the Forgemaster[/b]",
+     "main": true,
      "reward": "Forgemaster's Bench, Uncut Skill Gem Lv10, Artificer's Orb",
      "on": {
       "fight": [
@@ -2153,7 +2156,8 @@
      }
     },
     {
-     "text": "TP back to town"
+     "text": "TP back to town",
+     "main": true
     }
    ]
   },
@@ -2166,6 +2170,7 @@
    "steps": [
     {
      "text": "Talk to [b]Oswald[/b]",
+     "main": true,
      "on": {
       "talk": [
        "Oswald"

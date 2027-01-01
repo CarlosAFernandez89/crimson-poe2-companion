@@ -237,6 +237,28 @@ class RunTests(unittest.TestCase):
         visit(run, "G1_12")
         self.assertEqual(run.to_fetch()[0].where, "Freythorn")
 
+    def test_alts_leave_out_the_molten_vault(self):
+        vault = next(i for i, section in enumerate(know.route()) if section.title == "The Molten Vault")
+        runs = [Run(here=vault - 1, been={vault - 1}, closed=set(range(vault - 1)), alt=alt) for alt in (False, True)]
+        for run in runs:
+            run.take(Event("area", 0.0, "G3_8"))
+            run.take(Event("area", 300.0, "G3_11"))
+            run.take(Event("area", 310.0, "G3_8"))
+        main, alt = ([step.plain for step in run.left(extra=False)] for run in runs)
+        self.assertIn("Find The Molten Vault → take WP → return", main)
+        self.assertFalse([step for step in alt if "Vault" in step])
+        self.assertEqual([run.then().title for run in runs], ["The Molten Vault", "Ziggurat Encampment"])
+        main, alt = runs
+        alt.take(Event("area", 600.0, "G3_town"))
+        self.assertEqual([step.plain for step in alt.left(extra=False)], ["TP to Apex of Filth"])
+        alt.take(Event("area", 700.0, "G3_11"))
+        self.assertEqual((alt.section.title, alt.then().title), ("Apex of Filth", "Ziggurat Encampment"))
+        self.assertIn(vault - 1, alt.closed)
+        main.take(Event("area", 600.0, "G3_9"))
+        self.assertEqual(main.section.title, "The Drowned City")  # maybe only for the waypoint
+        main.wait(700.0)
+        self.assertEqual(main.section.title, "The Molten Vault")
+
     def test_alts_can_leave_out_optional_steps(self):
         run = Run()
         visit(run, "G1_1", "G1_town", "G1_2")
