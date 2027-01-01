@@ -32,7 +32,7 @@ struct Simulator {
         for (auto& p : m.pools) {
             auto& r = rolls.emplace_back();
             for (size_t i = 0; i < mods.size(); i++) if (!mods[i].desecrated && !mods[i].only)
-                for (int t : m.rollable(mods[i], p.floor)) r.push_back({(int)i, t, mods[i].side, family[i], mods[i].tiers[t].weight * (!p.tag.empty() && std::count(mods[i].tags.begin(), mods[i].tags.end(), p.tag) ? m.q.boost : 1)});
+                for (int t : m.rollable(mods[i], p.floor)) r.push_back({(int)i, t, mods[i].side, family[i], mods[i].tiers[t].weight * (!p.tag.empty() && std::count(mods[i].tags.begin(), mods[i].tags.end(), p.tag) ? m.q.boostAt(p.extra) : 1)});
         }
         for (size_t i = 0; i < mods.size(); i++) if (mods[i].desecrated && mods[i].tiers[0].level <= m.q.level) {
             desecrated[mods[i].side].push_back((int)i);
@@ -124,7 +124,7 @@ struct Simulator {
             case Kind::Regal: c.rare = true; add(c, k.pool, -1, r); break;
             case Kind::UpgradeEssence: c.rare = true; essence(k.target, m.sides[k.target]); break;
             case Kind::Socket: c.runes |= k.target; break;
-            case Kind::Alchemy: c = {true, {}, c.runes}; for (int i = 0; i < 4; i++) add(c, k.pool, -1, r); break;
+            case Kind::Alchemy: c = {true, {}, c.runes & ~MORE_QUALITY}; for (int i = 0; i < 4; i++) add(c, k.pool, -1, r); break;
             case Kind::Annul: remove(c, side, r); break;
             case Kind::AnnulDesecrated: std::erase_if(c.has, [](const Has& h) { return h.desecrated; }); break;
             case Kind::Chaos: remove(c, side, r); add(c, k.pool, -1, r); break;
@@ -136,7 +136,11 @@ struct Simulator {
                 reveal(c, k.pool, side, k.echo, k.lich, r);
                 break;
             }
-            case Kind::Swap: remove(c, side, r); essence(k.target, k.target >= 0 ? m.sides[k.target] : k.junk); break;
+            case Kind::Swap:
+                remove(c, side, r);
+                essence(k.target, k.target >= 0 ? m.sides[k.target] : k.junk);
+                if (k.quality) { c.has.back().fractured = true; c.runes |= MORE_QUALITY; }
+                break;
             case Kind::Fracture: {
                 int can = 0;
                 for (auto& h : c.has) can += !h.desecrated;

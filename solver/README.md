@@ -35,8 +35,8 @@ Answers carry the request's `id`.
   `crafting.read_item()` makes this from the text the game copies.
   `"limits":[1,-1]` is an item with one more prefix and one less suffix, `never` lists modifiers its
   base can't roll, and `"runes":["Serle's Triumph","Astrid's Creativity"]` lets the plan socket those
-  for a fourth suffix or a second crafted modifier. `boost` and `catalysts` are for bases with more
-  quality. `crafting.base_rules()` gives all of these for a base.
+  for a fourth suffix or a second crafted modifier. `more_quality` is how far its quality can go
+  over 20%, as on a Breach Ring. `crafting.base_rules()` gives all of these for a base.
 - `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
   lists every way on from that item in the last solved craft, the cheapest first: its cost, each
   outcome with its chance, and `left`, what finishing costs on average if you use it now. `left` counts your clicks too (`effort`) and
@@ -57,17 +57,17 @@ The rules are in `model.h`. These aren't certain:
   measured one, it's taken from similar items or guessed, and the answer says so (`borrowed`, `guessed`).
 - A bone offers one desecrated-only modifier for sure, and each other choice is one 8% of the time.
 - Full quality with an Omen of Catalysing Exaltation makes matching modifiers 5 times as likely
-  (Craft of Exile's estimate, 20% for each 1% quality), and takes 20 catalysts.
+  (Craft of Exile's estimate, 20% for each 1% quality and 12% above 20%), and takes 20 catalysts.
+- Essence of the Breach lets the item's quality go 20% higher, and its modifier counts as fractured and crafted.
 - A Forgemark gives one random modifier of the same side, not a choice of three.
 - Essence of the Abyss leaves its mark on a random side with room.
 - Unwanted modifiers are only counted, not told apart. The check does tell them apart. They agree
   within a few percent, 7% at worst in the crafts tried.
-
 - Bases that allow more or fewer prefixes and suffixes do so for blue items too.
 
 [RULES.md](RULES.md) lists every material, item line and base that changes how crafting works, the
 items it's for, and whether the planner can use it. `tools/build_craft_rules.py` makes it, and
 `tests/test_rules.py` fails when something new isn't in it.
 
-The plan never uses Omen of Whittling, but your own step can. Not modelled: Hinekora's Lock, Bloodvials, Vaal Orbs, Putrefaction, and buying
-a half-finished item.
+The plan never uses Omen of Whittling, but your own step can. Not modelled: Hinekora's Lock,
+Bloodvials, Vaal Orbs, Putrefaction, and buying a half-finished item.

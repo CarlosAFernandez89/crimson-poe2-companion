@@ -115,19 +115,15 @@ def materials_for(page: str, rarity: str = "") -> list[str]:
             if row["status"] == "works" and fits(name, page) and (not rarity or not row["rarity"] or rarity in row["rarity"])]
 
 
-def quality_rules(lines: list[str]) -> dict:
-    """What Omen of Catalysing Exaltation does with an item whose quality can go over 20%.
-
-    Craft of Exile's estimate: 1 + 0.2 times as likely for each 1% up to 20, and 0.12 for each 1% above.
-    """
-    more = sum(int(amount) for amount in re.findall(r"\+?(\d+)(?:\([^)]*\))?% to Maximum Quality", "\n".join(lines)))
-    return {"boost": 5 + 0.12 * more, "catalysts": 20 + more} if more else {}
+def more_quality(lines: list[str]) -> int:
+    """How far a base's quality can go over the usual 20%. The modifier that does the same is the solver's to follow."""
+    return sum(int(amount) for amount in re.findall(r"(\d+)(?:\([^)]*\))?% to Maximum Quality \(implicit\)", "\n".join(lines)))
 
 
 def base_rules(name: str) -> dict:
     """What the solver needs to know of a base that isn't like the others: how many modifiers fit, and what it can't roll."""
     base = rules()["bases"].get(name, {})
-    return {"limits": base.get("limits", [0, 0]), "never": base.get("never", [])} | quality_rules([f"{base.get('quality', 0)}% to Maximum Quality"])
+    return {"limits": base.get("limits", [0, 0]), "never": base.get("never", []), "more_quality": base.get("quality", 0)}
 
 
 def check_step(engine: Engine, page: str, use: list[str], **item) -> dict:
@@ -250,7 +246,7 @@ def read_item(text: str) -> dict:
     if limits != base.get("limits", [0, 0]) and not any("allowed" in line and line.endswith("(fractured)") for line in others):
         raise CraftError("A modifier on this item changes how many modifiers fit, and losing it would change that again. The planner can't follow that yet")
     out = {"item": page, "type": load()["items"][page]["name"], "name": found.name, "base": found.base, "rarity": found.rarity,
-           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "limits": limits, "runes": runes, "never": base.get("never", []), "max_quality": quality_rules(lines), "mods": [], "unread": []}  # fmt: skip
+           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "limits": limits, "runes": runes, "never": base.get("never", []), "more_quality": more_quality(text.splitlines()), "mods": [], "unread": []}  # fmt: skip
 
     def add(lines: list[str], side: int | None, kind: str, tier: int | None) -> bool:
         hit = _find(page, lines, side, kind, tier)
@@ -300,7 +296,7 @@ def read_item(text: str) -> dict:
 
 def start_from(read: dict) -> dict:
     """What the solver needs to know of an item that read_item() has read."""
-    out = {"level": read["level"], "limits": read["limits"], "never": read["never"], "runes": read["runes"]} | read["max_quality"]
+    out = {"level": read["level"], "limits": read["limits"], "never": read["never"], "runes": read["runes"], "more_quality": read["more_quality"]}
     if read["rarity"] == "Normal":
         return out
     keep = ("mod", "tier", "side", "fractured", "desecrated", "crafted")

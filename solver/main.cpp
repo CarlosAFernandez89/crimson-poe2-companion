@@ -90,6 +90,7 @@ static Request readRequest(const Json& data, const Json& j) {
     q.effort = j["effort"].num(2);
     q.catalysts = j["catalysts"].num(20);
     q.boost = j["boost"].num(5);
+    q.more = j["more_quality"].num(0);
     q.untested = (bool)j["untested"];
     for (auto& [name, p] : data["prices"].map) q.prices[name] = p.num();
     for (auto& [name, p] : j["prices"].map) q.prices[name] = p.num();
@@ -151,7 +152,8 @@ static std::string describe(const Model& m, const State& s) {
     mark("desecrated", s.desecrated);
     mark("crafted", s.crafted);
     mark("second", s.second);
-    if (s.runes) { Out runes('['); for (int k : {0, 1}) if (s.runes >> k & 1) runes.raw(quote(RUNES[k])); out.put("runes", runes.done()); }
+    if (s.runes & MORE_QUALITY) out.put("more_quality", "true");
+    if (s.runes & ~MORE_QUALITY) { Out runes('['); for (int k : {0, 1}) if (s.runes >> k & 1) runes.raw(quote(RUNES[k])); out.put("runes", runes.done()); }
     return out.done();
 }
 static std::string describe(const Model& m, const Move& k) {
@@ -252,6 +254,7 @@ static State readState(const Json& j, const Model& m) {
         s.crafted = mark("crafted");
         s.second = mark("second");
         runes(h["runes"]);
+        if (h["more_quality"]) s.runes |= MORE_QUALITY;
         return s;
     }
     s.rare = (bool)j["rare"];
@@ -261,6 +264,7 @@ static State readState(const Json& j, const Model& m) {
         if (mod >= 0) {
             auto& has = m.q.item.mods.at(mod);
             side = has.side;
+            if (has.family == "LocalMaximumQuality") s.runes |= MORE_QUALITY;
             t = target(mod);
             for (int i = 0; i < m.n && t < 0 && !has.desecrated; i++) if (auto& w = m.q.item.mods[m.q.targets[i].mod]; w.family == has.family && w.side == side) { t = i; tier = 999; }
         }
@@ -414,7 +418,7 @@ static Own ownStep(Model& m, const State* s, const Json& item, std::vector<std::
                         rest += (rest.empty() ? "" : ",") + one.done();
                     }
                     x = readState(Json::parse("{\"rare\":true,\"mods\":[" + rest + "]}"), m);
-                    x.runes = s->runes;
+                    x.runes = uint8_t((s->runes & ~MORE_QUALITY) | (x.runes & MORE_QUALITY));
                 }
             }
             if (!why.empty()) { if (own.why.empty() || own.why == "There's no modifier to remove") own.why = why; continue; }

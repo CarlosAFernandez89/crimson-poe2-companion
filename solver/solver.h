@@ -38,7 +38,7 @@ struct Solver {
     size_t n = 0;
     // Moves of item s are moveAt[s] .. moveAt[s + 1], their outcomes outAt[k] .. outAt[k + 1]
     std::vector<uint32_t> moveAt, outAt;
-    std::vector<uint8_t> what;
+    std::vector<uint16_t> what;
     std::vector<float> ruined;  // the chance that the item is ruined
     std::vector<uint32_t> to;
     std::vector<float> chance;
@@ -50,9 +50,9 @@ struct Solver {
     double seconds[2] = {};
     int rounds = 0;
 
-    Solver(const Model& model, int threads_) : m(model), threads(std::max(1, threads_)) { if (m.moves.size() > 255) throw std::runtime_error("Too many kinds of moves");
+    Solver(const Model& model, int threads_) : m(model), threads(std::max(1, threads_)) {
         for (int s : {0, 1}) junk[s] = m.most(s) + 1;
-        runes = m.q.runes ? 4 : 1;
+        runes = std::any_of(m.q.item.essences.begin(), m.q.item.essences.end(), [&](auto& e) { return m.gives(e); }) ? 8 : m.q.runes ? 4 : 1;
         second = m.q.runes & SECOND_CRAFTED ? m.n + 3 : 1;
     }
 
@@ -94,7 +94,7 @@ struct Solver {
         for (int i = 0; i < m.n; i++) size *= 3;
         std::vector<std::atomic<uint64_t>> bits((size >> 6) + 1);
         struct Found { uint32_t key, moves, outs; uint16_t count; };
-        struct Mine { std::vector<Found> items; std::vector<uint8_t> what; std::vector<float> ruined; std::vector<uint32_t> ends, to; std::vector<float> chance; std::vector<uint32_t> next; Dist d, tmp; };
+        struct Mine { std::vector<Found> items; std::vector<uint16_t> what; std::vector<float> ruined; std::vector<uint32_t> ends, to; std::vector<float> chance; std::vector<uint32_t> next; Dist d, tmp; };
         std::vector<Mine> mine(threads);
         std::vector<uint32_t> front;
         auto claim = [&](uint32_t k) { uint64_t bit = 1ull << (k & 63); auto& w = bits[k >> 6]; return !(w.load(std::memory_order_relaxed) & bit) && !(w.fetch_or(bit) & bit); };
@@ -120,7 +120,7 @@ struct Solver {
                             me.chance.push_back(float(o.p));
                             sum += o.p;
                         }
-                        me.what.push_back(uint8_t(k));
+                        me.what.push_back(uint16_t(k));
                         me.ruined.push_back(float(sum > 1 - 1e-9 ? 0 : 1 - sum));
                         me.ends.push_back((uint32_t)me.to.size());
                         f.count++;

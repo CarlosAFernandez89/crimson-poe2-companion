@@ -39,6 +39,9 @@ struct Request {
     double base = 5, effort = 2;  // the price of a base, and what one click is worth
     double catalysts = 20;  // uses for full quality on a rare
     double boost = 5;  // how much likelier full quality makes a matching modifier
+    int more = 0;  // quality this item can have above the usual 20%
+    double boostAt(int extra) const { return boost + .12 * extra; }
+    double usesAt(int extra) const { return catalysts * (1 + extra / 20.); }
     bool untested = false;  // allow moves nobody has confirmed
     int limits[2] = {};  // more or fewer prefixes and suffixes, from the base
     int runes = 0;  // the ones the plan may socket: FOURTH_SUFFIX, SECOND_CRAFTED
@@ -46,6 +49,7 @@ struct Request {
 };
 
 constexpr int FOURTH_SUFFIX = 1, SECOND_CRAFTED = 2;
+constexpr int MORE_QUALITY = 4;  // kept with the runes: the fractured "+20% to Maximum Quality" of Essence of the Breach
 constexpr const char* RUNES[2] = {"Serle's Triumph", "Astrid's Creativity"};
 
 // An item as the solver sees it. Marks (fractured, desecrated, crafted) are 0 for none,
@@ -71,6 +75,7 @@ struct Move {
     int pool = 0, second = 0;  // index into Model::pools
     int side = -1;  // the side an omen picks
     int echo = 0, lich = -1, target = -1, junk = -1;
+    bool quality = false;  // gives MORE_QUALITY, or needs it
     uint8_t value = 1;  // 2: an essence gives the wanted modifier, but too low
     bool untested = false;
     double cost = 0, effort = 0;
@@ -80,6 +85,7 @@ struct Move {
 // The modifiers an orb can roll, split into the wanted ones and the rest.
 struct Pool {
     int floor; std::string tag;
+    int extra = 0;  // quality above 20%
     double good[MAX_TARGETS] = {}, low[MAX_TARGETS] = {};
     std::vector<double> junk[2];  // one weight per family
     double total[2] = {}, repeat[2] = {};  // all junk, and what one that's already there takes away
@@ -118,20 +124,21 @@ struct Model {
         makeMoves();
     }
 
+    bool gives(const Essence& e) const { return q.item.mods[e.mod].family == "LocalMaximumQuality"; }
     static int lichIndex(const std::string& name) {
         for (int i = 0; i < 3; i++) if (name == LICH[i]) return i;
         return -1;
     }
     double price(const std::string& name) const { auto at = q.prices.find(name); return at == q.prices.end() ? -1 : at->second; }
 
-    int pool(int floor, const std::string& tag = "") {
-        for (size_t i = 0; i < pools.size(); i++) if (pools[i].floor == floor && pools[i].tag == tag) return (int)i;
-        Pool p{floor, tag};
+    int pool(int floor, const std::string& tag = "", int extra = 0) {
+        for (size_t i = 0; i < pools.size(); i++) if (pools[i].floor == floor && pools[i].tag == tag && pools[i].extra == extra) return (int)i;
+        Pool p{floor, tag, extra};
         std::map<std::pair<int, std::string>, double> junk;
         for (size_t i = 0; i < q.item.mods.size(); i++) {
             auto& m = q.item.mods[i];
             if (m.desecrated || m.only) continue;
-            double boost = !tag.empty() && std::count(m.tags.begin(), m.tags.end(), tag) ? q.boost : 1;
+            double boost = !tag.empty() && std::count(m.tags.begin(), m.tags.end(), tag) ? q.boostAt(extra) : 1;
             int target = -1;
             for (int g = 0; g < n; g++) if (sides[g] == m.side && q.item.mods[q.targets[g].mod].family == m.family) target = g;
             for (int t : rollable(m, floor)) {
@@ -342,7 +349,7 @@ struct Model {
                 for (auto& o : tmp) add(o.s, pools[m.pool], -1, o.p, out);
                 break;
             case Kind::Exalt:
-                if (!x.rare || all >= full || (side >= 0 && (!open[side] || (wise && !open[1 - side])))) return false;
+                if (!x.rare || (m.quality && !(x.runes & MORE_QUALITY)) || all >= full || (side >= 0 && (!open[side] || (wise && !open[1 - side])))) return false;
                 add(x, pools[m.pool], side, 1, out);
                 break;
             case Kind::ExaltTwo:
@@ -370,7 +377,7 @@ struct Model {
                 }
                 break;
             case Kind::Swap: {
-                if (!x.rare || !canCraft(x) || !loose) return false;
+                if (!x.rare || !canCraft(x) || !loose || (m.quality && (x.fractured || (m.target < 0 && wanted[0] >= most(0))))) return false;
                 int s = m.target >= 0 ? sides[m.target] : m.junk;
                 if (m.target >= 0 && x.t[m.target]) return false;
                 remove(x, side, tmp);
@@ -379,6 +386,7 @@ struct Model {
                     State y = o.s;
                     if (m.target >= 0) { y.t[m.target] = m.value; craft(y, 3 + m.target); }
                     else { y.junk[s]++; craft(y, 1 + s); }
+                    if (m.quality) { y.fractured = uint8_t(m.target >= 0 ? 3 + m.target : 1 + s); y.runes |= MORE_QUALITY; }
                     put(out, y, o.p);
                 }
                 break;
@@ -418,7 +426,7 @@ struct Model {
             case Kind::Alchemy:
                 if (x.rare) return false;
                 out = alchemy;
-                for (auto& o : out) o.s.runes = x.runes;
+                for (auto& o : out) o.s.runes = x.runes & ~MORE_QUALITY;
                 break;
             case Kind::Socket: {
                 if (!x.rare || (x.runes & m.target)) return false;
@@ -476,10 +484,11 @@ private:
             const Essence* best = nullptr;
             for (auto& e : q.item.essences) if (e.swap == swap && e.mod == q.targets[g].mod && e.tier <= q.targets[g].tier && price(e.name) >= 0 && (!best || price(e.name) < price(best->name))) best = &e;
             if (!best) continue;
+            bool quality = gives(*best);
             if (!swap) move({.kind = Kind::UpgradeEssence, .target = g}, {{best->name, 1}});
             else {
-                move({.kind = Kind::Swap, .target = g}, {{best->name, 1}});
-                for (int s : {0, 1}) move({.kind = Kind::Swap, .side = s, .target = g}, {{best->name, 1}, {omen("Crystallisation", s), 1}});
+                move({.kind = Kind::Swap, .target = g, .quality = quality}, {{best->name, 1}});
+                for (int s : {0, 1}) move({.kind = Kind::Swap, .side = s, .target = g, .quality = quality}, {{best->name, 1}, {omen("Crystallisation", s), 1}});
             }
         }
         for (int side : {0, 1}) {
@@ -488,7 +497,7 @@ private:
                 auto& m = q.item.mods[e.mod];
                 bool clash = false;
                 for (auto& t : q.targets) clash |= q.item.mods[t.mod].family == m.family;
-                if (e.swap && m.side == side && !clash && price(e.name) >= 0 && (!best || price(e.name) < price(best->name))) best = &e;
+                if (e.swap && !gives(e) && m.side == side && !clash && price(e.name) >= 0 && (!best || price(e.name) < price(best->name))) best = &e;
             }
             if (!best) continue;
             move({.kind = Kind::Swap, .junk = side}, {{best->name, 1}});
@@ -496,11 +505,21 @@ private:
         }
         move({.kind = Kind::AnnulDesecrated}, {{"Orb of Annulment", 1}, {"Omen of Light", 1}});
         for (int s : {0, 1}) move({.kind = Kind::Annul, .side = s}, {{"Orb of Annulment", 1}, {omen("Annulment", s), 1}});
-        // Catalysts that help at least one wanted modifier
+        // Catalysts that help at least one wanted modifier. An item that can have more than 20% quality can use more of them
         std::vector<std::pair<std::string, std::string>> tags;
         for (auto& c : q.item.catalysts) for (auto& t : q.targets) {
             auto& m = q.item.mods[t.mod];
             if (!m.desecrated && !m.only && std::count(m.tags.begin(), m.tags.end(), c.first)) { tags.push_back(c); break; }
+        }
+        std::vector<std::pair<int, bool>> qualities{{0, false}};
+        if (!tags.empty()) {
+            if (q.more) qualities.push_back({q.more, false});
+            for (auto& e : q.item.essences) if (gives(e) && price(e.name) >= 0) {
+                qualities.push_back({q.more + 20, true});
+                if (std::any_of(q.targets.begin(), q.targets.end(), [&](auto& t) { return t.mod == e.mod; })) continue;
+                move({.kind = Kind::Swap, .junk = 0, .quality = true}, {{e.name, 1}});
+                for (int s : {0, 1}) move({.kind = Kind::Swap, .side = s, .junk = 0, .quality = true}, {{e.name, 1}, {omen("Crystallisation", s), 1}});
+            }
         }
         for (int g = 0; g < 3; g++) {
             std::string grade = GRADE[g], chaos = grade + "Chaos Orb", exalt = grade + "Exalted Orb";
@@ -513,10 +532,10 @@ private:
                 move({.kind = Kind::Exalt, .pool = pool(RARE[g]), .side = s}, {{exalt, 1}, {omen("Exaltation", s), 1}});
                 move({.kind = Kind::ExaltTwo, .pool = pool(RARE[g]), .side = s}, {{exalt, 1}, {omen("Exaltation", s), 1}, {"Omen of Greater Exaltation", 1}});
             }
-            for (auto& [tag, name] : tags) for (int s : {-1, 0, 1}) {
-                std::vector<std::pair<std::string, double>> use{{exalt, 1}, {"Omen of Catalysing Exaltation", 1}, {name, q.catalysts}};
+            for (auto& [tag, name] : tags) for (auto [extra, quality] : qualities) for (int s : {-1, 0, 1}) {
+                std::vector<std::pair<std::string, double>> use{{exalt, 1}, {"Omen of Catalysing Exaltation", 1}, {name, q.usesAt(extra)}};
                 if (s >= 0) use.insert(use.begin() + 1, {omen("Exaltation", s), 1});
-                move({.kind = Kind::Exalt, .pool = pool(RARE[g], tag), .side = s}, use, 9);
+                move({.kind = Kind::Exalt, .pool = pool(RARE[g], tag, extra), .side = s, .quality = quality}, use, 9);
             }
         }
         // Bones

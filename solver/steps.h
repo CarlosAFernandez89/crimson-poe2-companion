@@ -66,6 +66,16 @@ Step step(std::vector<std::string> names) {
         m.kind = has("Omen of Greater Exaltation") ? Kind::ExaltTwo : Kind::Exalt;
         sides("Exaltation");
         out.moves = {m};
+        // The same with all the quality an item can have
+        std::vector<std::pair<int, bool>> more;
+        if (!tag.empty() && q.more) more.push_back({q.more, false});
+        if (!tag.empty()) for (auto& e : q.item.essences) if (gives(e)) more.push_back({q.more + 20, true});
+        for (auto [extra, quality] : more) {
+            m.pool = pool(RARE[grade], tag, extra);
+            m.quality = quality;
+            for (auto& [name, uses] : m.materials) if (uses > 1) { m.cost += std::max(0., price(name)) * (q.usesAt(extra) - uses); uses = q.usesAt(extra); }
+            out.moves.push_back(m);
+        }
     } else if (main == RUNES[0] || main == RUNES[1]) {
         m.kind = Kind::Socket;
         m.target = main == RUNES[0] ? FOURTH_SUFFIX : SECOND_CRAFTED;
@@ -82,6 +92,7 @@ Step step(std::vector<std::string> names) {
         auto& mod = q.item.mods[e.mod];
         m.kind = e.swap ? Kind::Swap : Kind::UpgradeEssence;
         m.junk = mod.side;
+        m.quality = gives(e);
         for (int i = 0; i < n; i++) {
             auto& t = q.item.mods[q.targets[i].mod];
             if (q.targets[i].mod == e.mod) { m.target = i; m.value = e.tier <= q.targets[i].tier ? 1 : 2; }
@@ -158,6 +169,7 @@ std::string why(const State& x, const Move& m) const {
         case Kind::Exalt: case Kind::ExaltTwo: {
             int need = m.kind == Kind::ExaltTwo ? 2 : 1;
             if (!x.rare) return "Only works on a rare item";
+            if (m.quality && !(x.runes & MORE_QUALITY)) return "This item's quality stops at " + std::to_string(20 + q.more) + "%";
             if (m.side >= 0 && c[m.side] > room(x, m.side) - need) return need == 1 ? FULL[m.side] : "It needs two open " + either(m.side, "prefixes", "suffixes");
             return all > full - need ? need == 1 ? "The item is full" : "It needs two open places" : "";
         }
@@ -176,6 +188,7 @@ std::string why(const State& x, const Move& m) const {
             if (!loose) return "There's no modifier to remove";
             if (m.side >= 0 && c[m.side] - (x.fractured && sideOf(x.fractured) == m.side) < 1) return "There's no " + either(m.side, "prefix", "suffix") + " it could remove";
             if (!gives.empty()) return gives;
+            if (m.quality && x.fractured) return "This gives a fractured modifier, and the item already has one";
             if (m.kind == Kind::Swap) if (int s = m.target >= 0 ? sides[m.target] : m.junk; c[s] >= room(x, s) && m.side != s)
                 return std::string(FULL[s]) + ", and this gives " + either(s, "a prefix", "a suffix") + ". Add Omen of " + either(s, "Sinistral", "Dextral") + " Crystallisation";
             return "";

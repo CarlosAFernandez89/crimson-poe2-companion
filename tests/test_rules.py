@@ -88,11 +88,30 @@ class Limits(unittest.TestCase):
             self.engine.ask(cmd="solve", item="Rings", want=["4:4", "5:4"], **crafting.base_rules("Penumbra Ring"))
 
     def test_more_quality_helps_a_catalyst(self):
-        self.assertEqual(crafting.base_rules("Breach Ring")["boost"], 7.4)
+        self.assertEqual(crafting.base_rules("Breach Ring")["more_quality"], 20)
         want = ["14:1", "9:1", "10:1"]
-        gold, breach = (self.solve(item="Rings", want=want, **crafting.base_rules(name)) for name in ("Gold Ring", "Breach Ring"))
+        cheap = {"Flesh Catalyst": 3, "Tul's Catalyst": 3, "Reaver Catalyst": 3}
+        gold, breach = (self.solve(item="Rings", want=want, prices=cheap, **crafting.base_rules(name)) for name in ("Gold Ring", "Breach Ring"))
         self.assertIn("Omen of Catalysing Exaltation", [name for name, _, _ in gold["materials"]])
         self.assertLess(breach["cost"], gold["cost"])
+
+    def test_essence_of_the_breach_helps_catalysts(self):
+        mods = [{"mod": 9, "tier": 1}, {"side": "prefix"}, {"side": "suffix"}]
+        self.solve(item="Rings", want=["9:1", "4:1", "5:1", "6:1"])
+        use = ["Exalted Orb", "Omen of Catalysing Exaltation", "Xoph's Catalyst"]
+        before = crafting.check_step(self.engine, "Rings", use, rare=True, mods=mods)
+        self.assertEqual(before["move"]["use"][2][1], 20)
+        essence = crafting.check_step(self.engine, "Rings", ["Essence of the Breach"], rare=True, mods=mods)
+        for one in essence["outcomes"]:
+            self.assertTrue(one["item"]["more_quality"])
+            self.assertEqual((one["item"]["fractured"], one["item"]["crafted"]), ("prefix", "prefix"))
+        fractured = mods[:2] + [{"side": "suffix", "fractured": True}]
+        self.assertIn("already has one", crafting.check_step(self.engine, "Rings", ["Essence of the Breach"], rare=True, mods=fractured)["why"])
+        fire = lambda way: sum(one["chance"] for one in way["outcomes"] if 4 in one["item"]["good"])
+        ready = [{"mod": 9, "tier": 1}, {"mod": 53, "tier": 1, "fractured": True, "crafted": True}]
+        after = [way for way in self.engine.ask(cmd="next", ways=200, rare=True, mods=ready)["ways"] if way["move"]["use"][0][0] == "Exalted Orb" and ["Xoph's Catalyst", 40] in way["move"]["use"] and "side" not in way["move"]]
+        self.assertEqual(len(after), 1)
+        self.assertGreater(fire(after[0]), fire(before))
 
     def test_runes(self):
         want = [[1, 5], [2, 5], [3, 5], [0, 5]]
