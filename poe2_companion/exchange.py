@@ -210,6 +210,15 @@ class ExchangeStore:
             )
             return {hour: tuple(row) for hour, *row in found}
 
+    def latest(self, league: str, since: int) -> dict[str, tuple[float, int]]:
+        """Every item's newest average after an hour, and how many were sold in that time."""
+        with self._open() as db:
+            found = db.execute(  # SQLite takes the average from the row with the highest hour
+                "SELECT item, average, MAX(hour), SUM(sold) FROM prices WHERE league = ? AND hour > ? GROUP BY item",
+                (league, since),
+            )
+            return {item: (average, sold) for item, average, _hour, sold in found}
+
 
 # ------------------------------------------------------------ downloading
 

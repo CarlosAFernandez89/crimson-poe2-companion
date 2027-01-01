@@ -11,9 +11,12 @@ velopack.App().run()
 
 def check() -> int:
     """Opens everything once and quits, to see whether a build is complete."""
+    import logging
+
     from PySide6.QtCore import QTimer
 
     from poe2_companion import app
+    from poe2_companion.craft_play import Craft
 
     problems = []
     make = app.Companion
@@ -24,11 +27,17 @@ def check() -> int:
         def look() -> None:
             companion.open_settings()
             companion.guide.open(0)
+            companion.craft.open(0)
+            companion.craft.begin(Craft("Rings", want=[[14, 2], [23, 1]]), None)
             QTimer.singleShot(5000, done)
 
         def done() -> None:
             if not companion.guide.isVisible() or not companion.settings_window.isVisible():
                 problems.append("a window didn't open")
+            if not companion.craft.plan:
+                problems.append("the crafting solver didn't answer")
+            for problem in problems:
+                logging.critical(problem)
             companion.quit()
 
         QTimer.singleShot(1000, look)

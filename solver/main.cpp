@@ -291,6 +291,7 @@ static State readState(const Json& j, const Model& m) {
 static void outlook(Out& out, const Solver& v, int64_t at) {
     int k = at < 0 ? -1 : v.policy[at];
     out.str("do", k == -2 ? "done" : k == -1 ? "start_over" : "use").num("left", k == -2 ? 0 : k == -1 ? v.fresh : v.value[at]).num("spend", k == -2 ? 0 : k == -1 ? v.freshSpend : v.spend[at]).num("finish", k == -2 ? 1 : k == -1 ? 0 : 1 - v.fail[at]);
+    if (k >= 0) { Out use('['); for (auto& part : v.m.moves[v.what[k]].materials) use.raw(quote(part.first)); out.put("then", use.done()); }
 }
 static std::string solve(const Json& data, const Json& j, Session& session, std::atomic<bool>* stop) {
     auto model = std::make_unique<Model>(readRequest(data, j));
@@ -563,6 +564,7 @@ int main(int argc, char** argv) {
     SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);  // the game goes first
 #endif
     std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);  // reading would flush what a worker is still writing, and say it twice
     auto failed = [](const std::string& id, const std::string& why) { say("{" + id + "\"ok\":false,\"error\":" + quote(why) + "}"); };
     Json data;
     try {

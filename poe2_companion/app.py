@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, __version__, smart, updates
 from .art import ArtLibrary
+from .craft_view import CraftWindow
 from .currency_view import CurrencyView, clock
 from .exchange import KEEP_HOURS, ExchangeStore, ExchangeSync, exchange_ids
 from .expedition import Values
@@ -1248,6 +1249,7 @@ class Companion(QObject):
 
     hotkey_pressed = Signal()
     guide_pressed = Signal()
+    craft_pressed = Signal()
     next_pressed = Signal()
     command_pressed = Signal(str)
     escape_pressed = Signal()
@@ -1287,12 +1289,13 @@ class Companion(QObject):
         self.hints = ExpeditionHints(self.settings, self.islands, values, lambda: self.leveling.active)
         self.leveling_overlay = LevelingOverlay(self.settings, self.leveling)
         self.left_behind = LeftBehind(self.settings, self.leveling)
+        self.craft = CraftWindow(self.settings, self.worth, lambda: self.art.pictures, app_dir() / "craft.json")
         self.stream_window = StreamWindow(self.settings)
         self.sign_in_window: SignInWindow | None = None
         self.updater = Updater(self.update_changed.emit)
         self.update_notice = UpdateNotice(self.updater)
         self.settings_window = SettingsWindow(self)
-        self.overlay_open = self.guide_open = False  # read by the hotkeys' own threads
+        self.overlay_open = self.guide_open = self.craft_open = False  # read by the hotkeys' own threads
         self.hotkeys: dict[str, GlobalHotkey] = {}
         self.command_keys: list[GlobalHotkey] = []
         self._clipboard: QMimeData | None = None  # what was there before a chat command
@@ -1304,11 +1307,15 @@ class Companion(QObject):
         self.overlay.closed.connect(self._overlay_closed)
         self.hotkey_pressed.connect(self.check_hovered)
         self.guide_pressed.connect(self.toggle_guide)
+        self.craft_pressed.connect(self.toggle_craft)
         self.next_pressed.connect(self.next_step)
         self.command_pressed.connect(self.send_command)
         self.escape_pressed.connect(self._escape)
         self.prices_changed.connect(self.overlay.prices_updated)
         self.prices_changed.connect(self.guide.prices_updated)
+        self.prices_changed.connect(self.craft.prices_updated)
+        self.craft.closed.connect(self._craft_closed)
+        self.craft.open_settings.connect(self.open_settings)
         self.guide.closed.connect(self._guide_closed)
         self.guide.changed.connect(self.pinned.redraw)
         self.guide.open_settings.connect(lambda: self.open_settings(self.guide.mechanic))
@@ -1335,8 +1342,8 @@ class Companion(QObject):
             self.settings_window.say(problem)
             self.settings_window.show()
         else:
-            ready = (f"{APP_NAME} is ready. {self.settings.hotkey} checks prices and "
-                     f"{self.settings.guide_key} opens the guides.")  # fmt: skip
+            ready = (f"{APP_NAME} is ready. {self.settings.hotkey} checks prices, "
+                     f"{self.settings.guide_key} opens the guides and {self.settings.craft_key} plans crafts.")  # fmt: skip
             if self.settings.exp_hints and not self.settings.log_told:
                 ready += ("\nIt reads the game's log to show hints on Expedition islands. "
                           "You can turn that off in the settings.")  # fmt: skip
@@ -1358,6 +1365,7 @@ class Companion(QObject):
         self.menu.addAction(self.update_entry)
         for text, action in (
             ("Guides", self.toggle_guide),
+            ("Crafting", self.toggle_craft),
             ("Settings", self.open_settings),
             ("Sign in to the trade site", self.open_sign_in),
             ("Quit", self.quit),
@@ -1447,6 +1455,7 @@ class Companion(QObject):
     def open_settings(self, tab: str = "") -> None:
         self.overlay.dismiss(return_focus=False)
         self.guide.dismiss(return_focus=False)
+        self.craft.dismiss(return_focus=False)
         if tab:
             self.settings_window.show_tab(tab)
         else:
@@ -1458,6 +1467,7 @@ class Companion(QObject):
     def open_sign_in(self) -> None:
         self.overlay.dismiss(return_focus=False)
         self.guide.dismiss(return_focus=False)
+        self.craft.dismiss(return_focus=False)
         if self.sign_in_window is None:
             self.sign_in_window = SignInWindow(self.browser)
         self.sign_in_window.open()
@@ -1474,7 +1484,11 @@ class Companion(QObject):
             "hotkey": (self.hotkey_pressed.emit, lambda: self.overlay_open or game_is_focused()),
             "guide_key": (
                 self.guide_pressed.emit,
-                lambda: self.guide_open or self.overlay_open or game_is_focused(),
+                lambda: self.guide_open or self.overlay_open or self.craft_open or game_is_focused(),
+            ),
+            "craft_key": (
+                self.craft_pressed.emit,
+                lambda: self.craft_open or self.overlay_open or self.guide_open or game_is_focused(),
             ),
             "next_key": (
                 self.next_pressed.emit,
@@ -1595,16 +1609,40 @@ class Companion(QObject):
         if self.guide.isVisible():
             self.guide.dismiss()
             return
-        game = foreground_window() if game_is_focused() else 0
-        if self.overlay.isVisible():
-            game = self.overlay.game_window
-            self.overlay.dismiss(return_focus=False)
+        game = self._leave_others()
         if game:
             release_held_keys()  # before the guide takes the focus
         self.settings_window.hide()
         self.guide.open(game)
         self.guide_open = True
         self._take_escape()
+
+    def _leave_others(self) -> int:
+        """Closes the window that's open, and returns the game's."""
+        for window in (self.overlay, self.guide, self.craft):
+            if window.isVisible():
+                window.dismiss(return_focus=False)
+                return window.game_window
+        return foreground_window() if game_is_focused() else 0
+
+    def toggle_craft(self) -> None:
+        if self.craft.isVisible():
+            self.craft.dismiss()
+            return
+        text = ""
+        if game_is_focused() and copy_hovered_item(timeout=0.25, detailed=True):
+            text = QGuiApplication.clipboard().text()
+        game = self._leave_others()
+        if game:
+            release_held_keys()
+        self.settings_window.hide()
+        self.craft.open(game, text)
+        self.craft_open = True
+        self._take_escape()
+
+    def _craft_closed(self) -> None:
+        self.craft_open = False
+        self._release_escape()
 
     def _guide_closed(self) -> None:
         self.guide_open = False
@@ -1617,6 +1655,8 @@ class Companion(QObject):
             return
         if self.guide.isVisible():
             self.guide.step_back()
+        elif self.craft.isVisible():
+            self.craft.step_back()
         else:
             self.overlay.dismiss()
 
@@ -1653,6 +1693,7 @@ class Companion(QObject):
         except NotAnItem as error:
             return str(error)
         self.guide.dismiss(return_focus=False)
+        self.craft.dismiss(return_focus=False)
         self.overlay.show_item(item)
         self.learn_price(item)  # listings show their price, so each check can teach
         self.overlay_open = True
@@ -1674,7 +1715,7 @@ class Companion(QObject):
         self._release_escape()
 
     def _release_escape(self) -> None:
-        if self.overlay_open or self.guide_open:
+        if self.overlay_open or self.guide_open or self.craft_open:
             return  # still needed, or needed again
         if self.escape is not None and self.escape.is_held:
             # Still pressed. Letting go now would open the game's menu.
@@ -1699,7 +1740,7 @@ class Companion(QObject):
         )
 
     def quit(self) -> None:
-        self.overlay_open = self.guide_open = False
+        self.overlay_open = self.guide_open = self.craft_open = False
         if self.escape is not None:
             self.escape.stop()
             self.escape = None
@@ -1709,7 +1750,7 @@ class Companion(QObject):
             hotkey.stop()
         for thread in (self.sync, self.uniques, self.art, self.ritual, self.pinned,
                        self.leveling, self.leveling_overlay, self.left_behind, self.islands, self.hints,
-                       self.stream_window, self.updater, self.update_notice):  # fmt: skip
+                       self.stream_window, self.updater, self.update_notice, self.craft):  # fmt: skip
             thread.stop()
         self.tray.hide()
         # Pages must go before the profile they belong to.

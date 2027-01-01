@@ -45,6 +45,7 @@ Answers carry the request's `id`.
   outcome with its chance, and `left`, what finishing costs on average if you use it now. `left` counts your clicks too (`effort`) and
   decides the order; `spend` is the same plan in currency alone.
   `"have"` takes an item the way answers describe it, so an outcome can be asked about next.
+  `do` is `use`, `start_over` or `done`, and `then` names what the plan uses next.
   A way that puts the item at risk says so: `loses` is the chance to lose a wanted modifier or the
   whole item, and `takes` the chance that an unwanted one stays for good on `takes_side`.
   `"fresh":true` asks about a white base, and `"ways"` limits the list (12).

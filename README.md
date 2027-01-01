@@ -71,6 +71,27 @@ Ctrl+D is only taken while PoE 2 is in front, so it still works in other
 programs. Close Exiled Exchange 2 first if you use it, because it also uses
 Ctrl+D.
 
+## Plan a craft
+
+Press **Ctrl+T**, or choose **Crafting** from the tray icon. Pick an item and the modifiers you want,
+and the app works out the cheapest way to get them.
+
+1. With the mouse over an item in game, Ctrl+T reads it. Or choose **Import item** and paste one you
+   copied with Ctrl+Alt+C. **New item** starts from a white base.
+2. Tick the modifiers you want, and the lowest tier that's good enough for each.
+3. The left side shows your item, what you still need, and what you've spent. The right side shows every
+   way on: what it costs now, its chance, and what finishing costs on average if you use it. The cheapest
+   is marked **Best**. Click a way to see everything that can come of it.
+4. Crafting for real? Do the step in game, then click the result you got, or import the item again and
+   choose **Go on with this item**. To try it out first, **Roll it** lets chance decide, and **Play to
+   the end** does the whole craft.
+5. **Use something else** takes a step of your own. It says whether the game allows it, and what comes of it.
+
+Steps that can cost you a modifier, the item, or a prefix for good say so. An option plans without them.
+Prices come from the in-game exchange. Nobody outside Grinding Gear Games knows the real odds of each
+modifier: these are players' estimates from [poe2db.tw](https://poe2db.tw), so treat costs as a guide.
+The app says which odds are only a guess.
+
 ## Currency, omens and lineage gems
 
 Anything the in-game Currency Exchange trades shows its price instead of
