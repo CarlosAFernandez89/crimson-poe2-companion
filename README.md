@@ -22,7 +22,7 @@ uninstall it. The `logs` folder there notes any problems.
 ### From the source
 
 Install Python 3.11 or newer from python.org and double-click `start.bat`. The first run
-downloads what it needs. Running it again replaces the copy that's running. `build.cmd` makes
+downloads what it needs and builds the crafting solver, which takes a few minutes. Running it again replaces the copy that's running. `build.cmd` makes
 the program without an installer. Copies made this way don't update themselves.
 
 ## Check a price
@@ -70,6 +70,36 @@ trade site. That price is for any rolls. To compare your own rolls, tick them an
 Ctrl+D is only taken while PoE 2 is in front, so it still works in other
 programs. Close Exiled Exchange 2 first if you use it, because it also uses
 Ctrl+D.
+
+## Plan a craft
+
+**This is work in progress.** Plans can be wrong, so check a step before you spend a lot on it.
+
+Press **Ctrl+T**, or choose **Crafting (work in progress)** from the tray icon. Pick an item and the modifiers you want,
+and the app works out the cheapest way to get them.
+
+1. With the mouse over an item in game, Ctrl+T reads it. Or choose **Import item** and paste one you
+   copied with Ctrl+Alt+C. **New item** starts from a white base.
+2. Tick the modifiers you want, and the lowest tier that's good enough for each. Next to each one is its
+   weight and its share: how often an orb that adds a prefix (or suffix) gives it. Click that to see
+   every tier. **Weights with** shows them for Greater and Perfect orbs, and crosses out what those can't give. Weights are players' estimates, and the ones nobody has measured say so.
+   The ones from special runes, Bloodvials and liquid emotions are in the list too, and say what they need.
+   Set how many augment sockets the item has, and under **Finish with** the corruption you want on it.
+3. The left side shows your item, what you still need, and what you've spent. The right side shows every
+   way on: what it costs now, its chance, and what finishing costs on average if you use it. The cheapest
+   is marked **Best**. Click a way to see everything that can come of it.
+4. Crafting for real? Do the step in game, then click the result you got, or import the item again and
+   choose **Go on with this item**. To try it out first, **Roll it** lets chance decide.
+   **Plan it that way** keeps an item blue until two modifiers are on, with Augmentation and Annulment in
+   turns. It shows what that costs next to the cheapest way.
+5. **Steps to the end** lists the few steps that lead to the finished item when each one goes well: what you
+   need from it, how likely that is, and what to do if it misses.
+6. **Use something else** takes a step of your own. It says whether the game allows it, and what comes of it.
+
+Steps that can cost you a modifier, the item, or a prefix for good say so. An option plans without them.
+Prices come from the in-game exchange. Nobody outside Grinding Gear Games knows the real odds of each
+modifier: these are players' estimates from [poe2db.tw](https://poe2db.tw), so treat costs as a guide.
+The app says which odds are only a guess.
 
 ## Currency, omens and lineage gems
 
@@ -128,8 +158,8 @@ GGG's rules. You can also double-click `scripts/ritual-filter.cmd` without the a
 
 ## Guides
 
-Press **Ctrl+G** in game to open or close the guides. Pick **Leveling**, **Ritual** or
-**Expedition** at the top.
+Press **Ctrl+G** in game to open or close the guides. Pick **Leveling**, **Ritual**,
+**Expedition** or **Breach** at the top.
 
 ### Leveling
 
@@ -193,6 +223,24 @@ the settings, which also choose what the hints show.
 - **Setup:** waystones, tablets, Atlas Masters and Expedition passives. **Find these
   tablets** opens the live trade site for Irradiated Tablets.
   **Find them in your stash** has searches for waystones and for Irradiated Tablets.
+
+### Breach
+
+Pick what you farm at the top: Catalysts in cities, Catalysts in any map, or Hives. The
+tablets, waystones and Atlas Master change with it.
+
+- **Tablets and maps:** **Find it** opens the live trade site for each Breach Tablet.
+  **Find them in your stash** has searches for waystones and for any useful tablet.
+- **Each Breach:** the steps, and what to watch out for.
+- **Genesis Tree:** the nodes for Catalysts, which ones to take away by today's prices, and
+  what a Wombgift costs in Hiveblood.
+- **What to sell:** every Catalyst worth at least your minimum, dearest first.
+- **Atlas:** the Breach passives in order, the Atlas Master, and how to unlock it all.
+- **Hives and bosses:** Ailith's defence, Tul and Esh, and Xesht.
+
+The advice comes from guides for 1.0.1, mainly
+[Farm of Exile](https://farmofexile.com/poe2/article/breach-catalyst-city-farm) and
+[Conquest Capped](https://conquestcapped.com/guides/path-of-exile-2/breach-farming/).
 
 ## Chat commands
 
@@ -288,6 +336,8 @@ hotkey can't reach the game. Item text must come from an English game client.
 | `poe2_companion/leveling.py`, `leveling_view.py` | The leveling guide, and its overlay and pages |
 | `poe2_companion/stash.py`, `stash_view.py` | Searches for the stash's own search box |
 | `poe2_companion/expedition.py`, `expedition_view.py` | What the Expedition guide knows, and its hints and pages |
+| `poe2_companion/breach.py`, `breach_view.py` | What the Breach guide knows, and its pages |
+| `poe2_companion/pages.py` | Tables and steps that the guides share |
 | `poe2_companion/game_log.py` | Follows the game's log |
 | `poe2_companion/panels.py` | What windows over the game share, and the trade site inside them |
 | `poe2_companion/stream_window.py` | The see-through window for OBS |

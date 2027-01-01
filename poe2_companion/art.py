@@ -54,6 +54,7 @@ class ArtLibrary(threading.Thread):
         self.art: dict[tuple[int, int], ritual.Art] = {}
         self.kinds: dict[tuple[str, ...], str] = {}
         self.orbs: dict[str, Path] = {}
+        self.pictures: dict[str, Path] = {}  # by the item's name. The file may not be there yet
         self.done = self.total = 0
         self.ready = False
         self.stopping = threading.Event()
@@ -81,6 +82,7 @@ class ArtLibrary(threading.Thread):
         files = {row[0]: self.folder / f"{hashlib.md5(row[0].encode()).hexdigest()}.png" for row in rows}
         for _url, _width, _height, kind, names in rows:
             self.kinds[tuple(names)] = kind
+        self.pictures = {name: files[row[0]] for row in rows for name in row[4]}
         for orb, name in ORBS.items():
             self.orbs[orb] = next((files[row[0]] for row in rows if name in row[4]), Path())
 

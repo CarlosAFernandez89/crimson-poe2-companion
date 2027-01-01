@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QLabel, QVBox
 from . import expedition as know
 from .game_log import LogReader
 from .leveling import Event
+from .pages import Tables
 from .panels import OnGame
 from .settings import Settings
 from .stash_view import TIER, StashSearch, heading
@@ -162,7 +163,7 @@ def slot_picture(slot: int, size: int) -> QPixmap:
     return picture
 
 
-class ExpeditionPages:
+class ExpeditionPages(Tables):
     """The Expedition guide's tabs in the guides window."""
 
     TABS = [("remnants", "Remnants"), ("runes", "Runes"), ("island", "Each island"), ("islands", "Islands"),
@@ -307,31 +308,6 @@ class ExpeditionPages:
 
     # ------------------------------------------------- the other tabs
 
-    def _grid(self, titles: list[str], stretch: list[int]) -> QGridLayout:
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(px(18))
-        grid.setVerticalSpacing(px(6))
-        for column, title in enumerate(titles):
-            grid.addWidget(label(title, "small", wrap=False), 0, column)
-        for column, share in enumerate(stretch):
-            grid.setColumnStretch(column, share)
-        return grid
-
-    @staticmethod
-    def _rule(grid: QGridLayout, line: int, columns: int) -> None:
-        grid.addWidget(rule(), line * 2 - 1, 0, 1, columns)
-
-    def _table(self, layout: QVBoxLayout, titles: list[str], rows: list, stretch: list[int], roles: list[str]) -> None:
-        grid = self._grid(titles, stretch)
-        for line, row in enumerate(rows, 1):
-            self._rule(grid, line, len(stretch))
-            for column, text in enumerate(row):
-                role = roles[column]
-                if isinstance(text, tuple):  # with its own look
-                    text, role = text
-                grid.addWidget(label(text, role), line * 2, column, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(grid)
-
     def _avoid(self, rune: str, on: bool) -> None:
         now = [name for name in know.RUNES if name in self.settings.exp_avoid_runes and name != rune or
                on and name == rune]  # fmt: skip
@@ -362,13 +338,7 @@ class ExpeditionPages:
     def _draw_island(self, layout: QVBoxLayout) -> None:
         farm = self.settings.exp_farm
         layout.addWidget(label(f"Farming {know.FARMS[farm].lower() if farm == 'chests' else know.FARMS[farm]}", "strong"))
-        for count, (title, detail) in enumerate(know.STEPS[farm], 1):
-            layout.addWidget(rule())
-            row = QHBoxLayout()
-            row.setSpacing(px(10))
-            row.addWidget(label(str(count), "gold", wrap=False), 0, Qt.AlignmentFlag.AlignTop)
-            row.addWidget(rich(f"[b]{title}[/b] {detail}"), 1)
-            layout.addLayout(row)
+        self._steps(layout, know.STEPS[farm])
         layout.addSpacing(px(8))
         layout.addWidget(label("Watch out", "strong"))
         layout.addWidget(label(know.WATCH_OUT))

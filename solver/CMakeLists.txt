@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.20)
+project(craft CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # nothing to install with it
+add_executable(craft main.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(craft PRIVATE Threads::Threads)
+# AVX2: every processor Path of Exile 2 asks for has it
+if(MSVC)
+  target_compile_options(craft PRIVATE /O2 /arch:AVX2 /fp:fast /W3 /EHsc /utf-8)
+else()
+  target_compile_options(craft PRIVATE -O3 -march=x86-64-v3 -ffast-math -Wall -Wextra -Wno-missing-field-initializers)
+endif()

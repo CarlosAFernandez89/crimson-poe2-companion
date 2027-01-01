@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import expedition, ritual_guide as know
+from . import breach, expedition, ritual_guide as know
+from .breach_view import BreachPages
 from .expedition_view import ExpeditionPages, IslandWatch
 from .itemparser import DATA_DIR
 from .leveling_view import LevelingGuide, LevelingPages
@@ -43,6 +44,7 @@ GUIDES = {  # each one with its own tabs
         ("map", "Each map"), ("buy", "What to buy"), ("types", "Ritual types"),
     ]),
     "expedition": ("Expedition", ExpeditionPages.TABS),
+    "breach": ("Breach", BreachPages.TABS),
 }  # fmt: skip
 
 
@@ -83,9 +85,12 @@ class GuideWindow(GamePanel):
         self.pages = LevelingPages(settings, leveling, change, self.show_tab, self.dismiss)
         self.islands = ExpeditionPages(settings, watch, values, change, self.redraw, self.find_irradiated,
                                       self._copy)
+        self.breaches = BreachPages(settings, worth, change, self.find_breach, self._copy)
         self.change = change
-        self.irradiated = {"random": 1, "effect": 10}  # the lowest rolls to accept
-        self.finding = False  # an Irradiated Tablet, on the trade site
+        # The lowest rolls to accept, for each tablet that can be searched for.
+        self.irradiated = {"random": 1, "effect": 10}
+        self.breach_tablets = {key: dict(tablet.rolls) for key, tablet in breach.TABLETS.items()}
+        self.finding: tuple | None = None  # the guide that knows the tablet, and its rolls
         leveling.changed.connect(self._leveling_changed)
         self.mechanic = "leveling" if settings.level_on else "ritual"
         self.tab = self._first_tab()
@@ -188,7 +193,9 @@ class GuideWindow(GamePanel):
             self.pages.add_character(self.above_row)
         elif self.mechanic == "expedition":
             self.islands.add_choices(self.above_row)
-        self.above.setVisible(self.mechanic == "expedition" and not self.finding or self.mechanic == "leveling" and self.settings.level_on)
+        elif self.mechanic == "breach":
+            self.breaches.add_choices(self.above_row)
+        self.above.setVisible(self.mechanic in ("expedition", "breach") and not self.finding or self.mechanic == "leveling" and self.settings.level_on)
 
     def open(self, game_window: int) -> None:
         self.game_window = game_window
@@ -234,11 +241,15 @@ class GuideWindow(GamePanel):
     @property
     def shopping(self) -> bool:
         """The trade site is next to a tablet."""
-        return self.tab == "tablets" and self.slot is not None or self.tab == "setup" and self.finding
+        return self.tab == "tablets" and self.slot is not None or self.finding is not None
 
     def expedition_changed(self) -> None:
         """A setting, or the island."""
         if self.isVisible() and self.mechanic == "expedition" and not self.shopping:
+            self.redraw()
+
+    def breach_changed(self) -> None:
+        if self.isVisible() and self.mechanic == "breach" and not self.shopping:
             self.redraw()
 
     def _leveling_changed(self) -> None:
@@ -248,7 +259,7 @@ class GuideWindow(GamePanel):
     def show_tab(self, key: str) -> None:
         if key != self.tab:
             self._find_place = key == self.pages.first_tab()
-            self.tab, self.slot, self.finding = key, None, False
+            self.tab, self.slot, self.finding = key, None, None
             self.trade.stop()
             self.scroll.verticalScrollBar().setValue(0)
         self.redraw()
@@ -271,6 +282,8 @@ class GuideWindow(GamePanel):
             self.pages.draw(self.tab, layout)
         elif self.mechanic == "expedition":
             self.islands.draw(self.tab, layout)
+        elif self.mechanic == "breach":
+            self.breaches.draw(self.tab, layout)
         else:
             getattr(self, f"_draw_{self.tab}")(layout)
         layout.addStretch(1)
@@ -287,7 +300,7 @@ class GuideWindow(GamePanel):
         self.changed.emit()
 
     def prices_updated(self) -> None:
-        if self.isVisible() and self.tab in ("tablets", "chain", "buy", "remnants") and not self.shopping:
+        if self.isVisible() and self.tab in ("tablets", "chain", "buy", "remnants", "genesis", "sell", "hives") and not self.shopping:
             self.redraw()
 
     def _price(self, divines: float | None) -> str:
@@ -509,18 +522,25 @@ class GuideWindow(GamePanel):
         self.search()
 
     def find_irradiated(self) -> None:
-        self.finding = True
+        self._find_rolls(expedition, self.irradiated)
+
+    def find_breach(self, key: str) -> None:
+        self._find_rolls(breach, self.breach_tablets[key])
+
+    def _find_rolls(self, guide, rolls: dict[str, int]) -> None:
+        self.finding = guide, rolls
         self.draw()
         self.search()
 
     def show_all(self) -> None:
-        self.slot, self.finding = None, False
+        self.slot, self.finding = None, None
         self.trade.stop()
         self.redraw()
 
     def _url(self) -> str:
         if self.finding:
-            return expedition.tablet_url(self.irradiated, self.settings.league, self.settings.listing)
+            guide, rolls = self.finding
+            return guide.tablet_url(rolls, self.settings.league, self.settings.listing)
         return know.tablet_url(self.progress.tablets[self.slot], self.settings.league, self.settings.listing)
 
     def search(self) -> None:
@@ -530,37 +550,40 @@ class GuideWindow(GamePanel):
 
     def _draw_editor(self) -> None:
         clear(self.editor)
-        back = "Back to the setup" if self.finding else "Back to all three tablets"
+        back = "Back to the guide" if self.finding else "Back to all three tablets"
         self.editor.addWidget(button(back, self.show_all, "link"), 0, Qt.AlignmentFlag.AlignLeft)
         if self.finding:
-            self._add_irradiated(self.editor)
+            self._add_rolls(self.editor)
         else:
             self._add_editor(self.editor, self.slot)
         self.editor.addStretch(1)
         self.again = button("Search again", self.search, "search")
         self.editor.addWidget(self.again)
         if self.finding:
-            find = button("Copy stash search", lambda: self._copy(expedition.stash_search(self.irradiated),
-                                                                  "tablets like this one"), "link")  # fmt: skip
+            guide, rolls = self.finding
+            find = button("Copy stash search", lambda: self._copy(guide.stash_search(rolls), "tablets like this one"),
+                          "link")  # fmt: skip
             self.editor.addWidget(find, 0, Qt.AlignmentFlag.AlignLeft)
         else:
             self._add_actions(self.editor, self.slot)
         self._show_due()
 
-    def _add_irradiated(self, column: QVBoxLayout) -> None:
-        """What to look for on an Irradiated Tablet."""
-        column.addWidget(label(expedition.TABLET, "strong"))
+    def _add_rolls(self, column: QVBoxLayout) -> None:
+        """What to look for on an Irradiated or a Breach Tablet."""
+        guide, rolls = self.finding
+        column.addWidget(label(guide.TABLET, "strong"))
         column.addWidget(label("Tick what it should have. The more you ask for, the dearer it gets.", "small"))
-        for key, (title, hint, _id, low, high) in expedition.TABLET_MODS.items():
-            wanted = key in self.irradiated
+        for key, (title, hint, _id, low, high) in guide.TABLET_MODS.items():
+            wanted = key in rolls
             stepper = None
+            unit = "%" if high > 3 else ""
             if low < high and wanted:
-                stepper = Stepper(f"lowest {title.lower()}", low, high, self.irradiated[key])
+                stepper = Stepper(f"lowest {title.lower()}", low, high, rolls[key], unit)
                 stepper.changed.connect(lambda roll, key=key: self._want(key, roll))
             column.addWidget(rule())
             row = QHBoxLayout()
             row.setSpacing(px(8))
-            detail = hint if low == high else f"Rolls {low} to {high}%"
+            detail = hint if low == high else f"Rolls {low} to {high}{unit}"
             row.addWidget(tick(title, wanted, lambda on, key=key, low=low: self._want(key, low if on else 0, True),
                                detail), 1)  # fmt: skip
             if stepper is not None:
@@ -568,10 +591,11 @@ class GuideWindow(GamePanel):
             column.addLayout(row)
 
     def _want(self, key: str, roll: int, redraw: bool = False) -> None:
+        rolls = self.finding[1]
         if roll:
-            self.irradiated[key] = roll
+            rolls[key] = roll
         else:
-            self.irradiated.pop(key, None)
+            rolls.pop(key, None)
         if redraw:
             self.redraw()
         else:

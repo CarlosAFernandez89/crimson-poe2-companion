@@ -81,6 +81,21 @@ class Worth:
                 found.append(day[max(day)][0])
         return min(found) if len(found) == 1 or found and max(found) <= min(found) * ALIKE else None
 
+    def in_exalted(self, names: Iterable[str]) -> dict[str, float]:
+        """What these sell for on the exchange now. Ones without a price to trust are left out."""
+        loaded = self.store.hours(self.league)
+        if not loaded:
+            return {}
+        sales = self.store.latest(self.league, max(loaded) - 24 * HOUR)
+        divine = 1 / self.rates()["exalted"]
+        out = {}
+        for name in names:
+            ids = _exchange_names().get(name, [])
+            found = [1.0 if item == DIVINE else sales[item][0] for item in ids if item in sales and sales[item][1] >= FEW_SOLD]
+            if found and (len(found) == 1 or max(found) <= min(found) * ALIKE):
+                out[name] = min(found) * divine
+        return out
+
     def newest(self) -> int:
         """When the latest finished hour ended, or 0."""
         loaded = self.store.hours(self.league)

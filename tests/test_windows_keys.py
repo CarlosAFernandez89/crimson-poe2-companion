@@ -140,6 +140,11 @@ class KeyTests(unittest.TestCase):
         self.assertTrue(self.keys.set_captured(OVERLAY, True))
         self.assertEqual(asked, [(OVERLAY, 0x11), (OVERLAY, 0)])
 
+    def test_the_detailed_copy_holds_alt(self):
+        self.windows.down = {CTRL}
+        self.assertTrue(self.keys.copy_hovered_item(detailed=True))
+        self.assertEqual([entry[1:3] for entry in self.windows.log], [(ALT, False), (C, False), (C, True), (ALT, True)])
+
     def test_ctrl_d_leaves_no_key_held_in_the_game(self):
         self.windows.down = {CTRL}  # the player is still holding it
         self.assertTrue(self.keys.copy_hovered_item())

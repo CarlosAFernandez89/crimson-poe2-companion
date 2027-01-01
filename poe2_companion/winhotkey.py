@@ -195,8 +195,8 @@ _CTRL, _ALT, _ENTER, _C, _V, _KEY_UP = 0x11, 0x12, 0x0D, 0x43, 0x56, 0x0002
 _KEY_GAP = 0.02  # the game misses key releases that arrive instantly
 
 
-def copy_hovered_item(timeout: float = 0.5) -> bool:
-    """Press the game's copy shortcut (Ctrl+C) once.
+def copy_hovered_item(timeout: float = 0.5, detailed: bool = False) -> bool:
+    """Press the game's copy shortcut (Ctrl+C) once. Ctrl+Alt+C is the detailed one.
 
     Returns True when the clipboard changed.
     """
@@ -208,9 +208,16 @@ def copy_hovered_item(timeout: float = 0.5) -> bool:
     if pressed_ctrl:
         _send((_CTRL, 0))
         time.sleep(_KEY_GAP)
+    pressed_alt = detailed and not _is_down(_ALT)
+    if pressed_alt:
+        _send((_ALT, 0))
+        time.sleep(_KEY_GAP)
     _send((_C, 0))
     time.sleep(_KEY_GAP)
     _send((_C, _KEY_UP))
+    if pressed_alt:
+        time.sleep(_KEY_GAP)
+        _send((_ALT, _KEY_UP))
     if pressed_ctrl:
         time.sleep(_KEY_GAP)
         _send((_CTRL, _KEY_UP))

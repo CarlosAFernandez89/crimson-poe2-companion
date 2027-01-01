@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from . import APP_NAME, __version__, updates
 from .filter_help import FilterHelp
 from .itemparser import NotAnItem, parse_item, split_items
+from .breach import CHEAPEST, FARMS
 from .expedition_view import MINIMUMS
 from .jackpot import AROUND, EACH, is_jackpot
 from .leveling_view import EXTRAS, WARN_ABOUT
@@ -39,10 +40,10 @@ from .worth import in_best_unit
 if TYPE_CHECKING:
     from .app import Companion
 
-HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "next_key": "Tick the next step"}
+HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "craft_key": "Plan a craft", "next_key": "Tick the next step"}
 TABS = {
     "general": ("General", ["league", "scale", "on_stream", "stream_window", "stream_solid", "hotkey", "guide_key",
-                             "next_key", "commands"]),
+                             "craft_key", "next_key", "commands"]),
     "price": ("Price check", ["listing", "percent"]),
     "leveling": ("Leveling", ["level_all", "level_league", "level_cues", "level_warn", "level_extra",
                               "level_read_only", "level_x", "level_y"]),
@@ -51,8 +52,9 @@ TABS = {
                           "pin_read_only", "pin_x", "pin_y", "scan_x", "scan_y"]),
     "expedition": ("Expedition", ["exp_hints", "exp_note", "exp_pass", "exp_lit", "exp_min", "exp_avoid", "exp_order",
                                   "exp_read_only", "exp_x", "exp_y"]),
+    "breach": ("Breach", ["breach_farm", "breach_min"]),
 }  # fmt: skip
-GUIDES = ("leveling", "ritual", "expedition")
+GUIDES = ("leveling", "ritual", "expedition", "breach")
 # Commands the game knows. Any other one can be typed in.
 COMMANDS = ["/hideout", "/guild", "/exit", "/leave", "/remaining", "/played", "/deaths"]
 OBS_STEPS = (
@@ -370,6 +372,7 @@ class SettingsWindow(QWidget):
         self._heading("Hotkeys")
         self._hotkey("hotkey", "The item under the mouse, or the open Ritual window")
         self._hotkey("guide_key", "")
+        self._hotkey("craft_key", "Work in progress. Reads the item under the mouse, if there is one")
         self._hotkey("next_key", "For the leveling guide and the Ritual checklist")
         self._draw_commands()
         self._heading("Trade site")
@@ -580,6 +583,12 @@ class SettingsWindow(QWidget):
         self._heading("Window")
         self._switch("Read-only", "Clicks go through to the game. Turn it off to drag the window somewhere else",
                      "exp_read_only")  # fmt: skip
+
+    def _draw_breach(self) -> None:
+        self._choice("I'm farming", "The guide shows the tablets, waystones and Atlas Master for it", "breach_farm",
+                     {key: title for key, (title, _about) in FARMS.items()})  # fmt: skip
+        self._choice("Only list Catalysts worth at least", "On the What to sell tab, at today's prices", "breach_min",
+                     CHEAPEST)  # fmt: skip
 
     # --------------------------------------------------------- actions
 

@@ -48,6 +48,7 @@ class Settings:
     scan_y: float = 0.955
     guide_key: str = "Ctrl+G"  # opens the guides
     next_key: str = "Ctrl+N"  # ticks the next step of the pinned checklist
+    craft_key: str = "Ctrl+T"  # opens the crafting window
     pin_read_only: bool = True  # clicks go through the pinned checklist to the game
     pin_x: float = 0.006  # its place, as a share of the game's size
     pin_y: float = 0.13
@@ -73,6 +74,8 @@ class Settings:
     exp_read_only: bool = True
     exp_x: float = 0.006
     exp_y: float = 0.13
+    breach_farm: str = "cities"  # or maps or hives
+    breach_min: float = 1.0  # chaos. Catalysts worth less aren't listed
     stash_tier: int = 15  # the lowest to look for in the stash, and the least of each bonus
     stash_pack: int = 20
     stash_effect: int = 25
