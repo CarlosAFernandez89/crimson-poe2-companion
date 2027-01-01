@@ -256,6 +256,58 @@ def results(page: str, before: dict | None, way: Way, doing: str = "use") -> lis
     return sorted(out, key=lambda one: (one.item is None, one.left))
 
 
+@dataclass
+class Step:
+    """One of the steps to the finished item, when each goes well."""
+
+    way: Way
+    need: str  # what has to come of it
+    chance: float  # of that or something better
+    have: int  # how many of the wanted modifiers are on the item then
+    misses: list[tuple[float, str]]  # what to do otherwise, the likeliest first
+    spend: float  # to get past it, with everything that goes wrong on average
+    clicks: float
+
+
+def need(page: str, before: dict | None, goal: dict, chance: float, better: float) -> str:
+    """What a step has to give. A place that only has to be filled takes anything."""
+    text, up, _down = difference(page, before, goal)
+    parts = re.findall(r"\+ (\d+ )?unwanted (prefix|suffix)(?:es)?(, desecrated)?", text)
+    if up or not parts or re.sub(r"\+ (\d+ )?unwanted (prefix|suffix)(es)?(, desecrated)?|, |the item turns rare", "", text):
+        return text[:1].upper() + text[1:]
+    if chance + better >= 0.9985:
+        return "Any result is fine"
+    words = " and ".join(f"any {count}{'desecrated ' if marked else ''}{side}{'es' if count else ''}" for count, side, marked in parts)
+    return words[:1].upper() + words[1:] + (", or one you want" if better > 0.0005 else "")
+
+
+def read_route(page: str, answer: dict) -> list[Step]:
+    """The solver's steps to the finished item, ready to show."""
+    out = []
+    for index, step in enumerate(answer["steps"]):
+        before, goal = step.get("have"), step["goal"]
+        way = read_way(page, before, step, str(index))
+        found = results(page, before, way)
+        aim = next(one for one in found if one.item == goal)
+        good = [one for one in found if one.item is not None and one.left <= aim.left * 1.0001]
+        misses: dict[str, float] = {}
+        for one in found:
+            if one in good:
+                continue
+            if one.item is None or one.do == "start_over":
+                what = "start over with a new base"
+            else:
+                what = "do this again" if one.then == " + ".join(way.names) else f"go on with {one.then}"
+            misses[what] = misses.get(what, 0) + one.chance
+        after = answer["steps"][index + 1] if index + 1 < len(answer["steps"]) else {"left": 0, "spend": 0}
+        spend = step["spend"] - after["spend"]
+        clicks = (step["left"] - after["left"] - spend) / answer["effort"] if answer["effort"] else 1
+        chance = sum(one.chance for one in good)
+        out.append(Step(way, need(page, before, goal, aim.chance, chance - aim.chance), chance, len(goal["good"]),
+                        sorted(((share, what) for what, share in misses.items()), reverse=True), max(spend, way.now), max(clicks, 1)))  # fmt: skip
+    return out
+
+
 # -------------------------------------------------------------- the play
 
 

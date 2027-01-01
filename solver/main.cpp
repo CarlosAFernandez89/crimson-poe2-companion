@@ -3,6 +3,7 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <queue>
 #include <sstream>
 #ifdef _WIN32
 #define NOMINMAX
@@ -559,6 +560,65 @@ static std::string nextMove(const Json& j, Session& session, std::atomic<bool>* 
     return out.num("fresh", v.fresh).num("fresh_spend", v.freshSpend).put("ways", ways.done()).done();
 }
 
+// The shortest list of steps that ends with the item: what the plan does from here when each step goes
+// well. It's the likeliest way through without doing anything twice, so misses are only told, not followed.
+static std::string route(const Json& j, Session& session, std::atomic<bool>* stop) {
+    if (!session.solver) throw std::runtime_error("Solve a craft first");
+    auto& m = *session.model;
+    State s;
+    if (!j["fresh"]) {
+        s = readState(j, m);
+        if (!m.done(s) && session.solver->find(s) < 0) include(session, {s}, stop);
+    }
+    auto& v = *session.solver;
+    bool fresh = (bool)j["fresh"], over = !fresh && !m.done(s) && v.policy[v.find(s)] == -1;
+    Out out('{'), steps('[');
+    out.put("ok", "true").put("over", over ? "true" : "false");
+    if (!fresh && m.done(s)) return out.num("left", 0).num("spend", 0).put("steps", steps.done()).done();
+    fresh |= over;
+    // Dijkstra, where an unlikely step is a long one. The last place is the white base
+    const size_t base = v.n;
+    std::vector<double> far(v.n + 1, 1e300);
+    std::vector<int64_t> from(v.n + 1, -1);
+    std::priority_queue<std::pair<double, size_t>, std::vector<std::pair<double, size_t>>, std::greater<>> next;
+    size_t at = fresh ? base : (size_t)v.find(s), end = base;
+    far[at] = 0;
+    next.push({0, at});
+    auto& first = m.starts[v.start];
+    while (!next.empty()) {
+        auto [length, a] = next.top();
+        next.pop();
+        if (length > far[a]) continue;
+        if (a != base && v.policy[a] == -2) { end = a; break; }
+        auto go = [&](size_t b, double p) {
+            if (double x = length - std::log(p) + .01; p > 0 && x < far[b]) { far[b] = x; from[b] = (int64_t)a; next.push({x, b}); }
+        };
+        if (a == base) { for (auto& o : first.d) go((size_t)v.find(o.s), o.p); }
+        else if (int k = v.policy[a]; k >= 0) for (uint32_t o = v.outAt[k]; o < v.outAt[k + 1]; o++) go(v.to[o], v.chance[o]);
+    }
+    if (end == base) throw std::runtime_error("There's no way to finish this item");
+    std::vector<size_t> path;
+    for (int64_t a = (int64_t)end; a >= 0; a = from[a]) path.push_back((size_t)a);
+    std::reverse(path.begin(), path.end());
+    for (size_t i = 0; i + 1 < path.size(); i++) {
+        size_t a = path[i];
+        std::vector<std::pair<double, int64_t>> list;
+        Out one('{');
+        if (a == base) {
+            for (auto& o : first.d) list.push_back({o.p, v.find(o.s)});
+            one.put("move", "{\"kind\":\"start\",\"use\":[[" + quote(first.name) + ",1]],\"cost\":" + number(first.cost + m.q.base) + "}").num("left", v.fresh).num("spend", v.freshSpend).num("ruined", 0);
+        } else {
+            int k = v.policy[a];
+            for (uint32_t o = v.outAt[k]; o < v.outAt[k + 1]; o++) list.push_back({v.chance[o], v.to[o]});
+            one.put("have", describe(m, v.state(v.keys[a]))).put("move", describe(m, m.moves[v.what[k]])).num("left", v.value[a]).num("spend", v.spend[a]).num("ruined", v.ruined[k]);
+        }
+        one.put("goal", describe(m, v.state(v.keys[path[i + 1]]))).put("outcomes", outcomes(m, v, std::move(list)));
+        steps.raw(one.done());
+    }
+    bool white = path[0] == base;
+    return out.num("left", white ? v.fresh : v.value[path[0]]).num("spend", white ? v.freshSpend : v.spend[path[0]]).num("effort", m.q.effort).put("steps", steps.done()).done();
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);  // the game goes first
@@ -594,8 +654,8 @@ int main(int argc, char** argv) {
                 Out all('[');
                 for (auto& names : session.model->steps()) { Out one('['); for (auto& name : names) one.raw(quote(name)); all.raw(one.done()); }
                 say("{" + id + "\"ok\":true,\"steps\":" + all.done() + "}");
-            } else if (cmd == "solve" || cmd == "next") worker = std::thread([&, j, id, cmd] {
-                try { say("{" + id + (cmd == "next" ? nextMove(*j, session, &stop) : solve(data, *j, session, &stop)).substr(1)); }
+            } else if (cmd == "solve" || cmd == "next" || cmd == "route") worker = std::thread([&, j, id, cmd] {
+                try { say("{" + id + (cmd == "next" ? nextMove(*j, session, &stop) : cmd == "route" ? route(*j, session, &stop) : solve(data, *j, session, &stop)).substr(1)); }
                 catch (Cancelled&) { failed(id, "stopped"); }
                 catch (std::exception& e) { failed(id, e.what()); }
             });

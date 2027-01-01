@@ -164,7 +164,7 @@ class WindowTests(unittest.TestCase):
             app.processEvents()
 
     def solved(self):
-        self.wait(lambda: self.window.answer is not None and not self.window.playing)
+        self.wait(lambda: self.window.answer is not None)
 
     def begin(self, **more):
         self.window.open(0)
@@ -203,10 +203,34 @@ class WindowTests(unittest.TestCase):
         window.undo()
         self.solved()
         self.assertEqual((window.play.clicks, len(window.play.entries)), (0, 3))
-        window.play_on()
+        for _ in range(3000):
+            if window.answer["do"] == "done":
+                break
+            window.start_over() if window.answer["do"] == "start_over" else window.roll(window.ways[0])
+            self.wait(lambda: window.answer is not None)
         self.solved()
-        self.assertEqual(window.answer["do"], "done")
         self.assertIn("Finished", self.texts(window.tree.ways))
+
+    def test_the_steps_to_the_end(self):
+        self.begin()
+        window = self.window
+        clicks = window.play.clicks
+        window.show_route()
+        self.wait(lambda: window.route is not None)
+        steps = craft_play.read_route("Boots_dex", window.route)
+        cards = [card for card in window.list.children() if card.property("craft") == "step"]
+        self.assertEqual(len(cards), len(steps))
+        self.assertTrue(3 <= len(steps) <= 12, steps)
+        self.assertEqual(steps[-1].have, 3)
+        self.assertTrue(all(0 < step.chance <= 1.0001 and step.need for step in steps))
+        self.assertFalse(window.tree.isVisibleTo(window))
+        self.assertEqual(window.play.clicks, clicks)  # it only tells
+        window.step_back()
+        self.wait(lambda: window.tree.isVisibleTo(window))
+        self.assertFalse(window.list.isVisibleTo(window))
+        window.roll(window.ways[0])
+        self.solved()
+        self.assertFalse(window.listing)
 
     def test_every_order_and_starting_over(self):
         self.begin()
@@ -307,6 +331,23 @@ class WindowTests(unittest.TestCase):
         self.assertIs(self.window.pages.currentWidget(), self.window.play_page)
         self.window.step_back()
         self.assertFalse(self.window.isVisible())
+
+
+class RouteTests(unittest.TestCase):
+    def test_what_a_step_has_to_give(self):
+        blue = {"rare": False, "good": [], "low": [], "junk": [0, 1]}
+        rare = {"rare": True, "good": [], "low": [], "junk": [1, 1]}
+        for before, goal, chance, better, text in (
+            (None, blue, 0.5, 0.2, "Any suffix, or one you want"),
+            (None, blue, 0.5, 0.5, "Any result is fine"),
+            (blue, rare, 0.9, 0, "Any prefix"),
+            (blue, rare | {"good": [14], "junk": [0, 1]}, 0.1, 0, "+ Cold damage to Attacks, the item turns rare"),
+            (rare, rare | {"junk": [0, 1]}, 1, 0, "Removes an unwanted prefix"),
+            (rare, rare | {"junk": [3, 1]}, 0.9, 0, "Any 2 prefixes"),
+            (rare, rare | {"junk": [2, 1], "desecrated": "prefix"}, 0.9, 0, "Any desecrated prefix"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(craft_play.need("Rings", before, goal, chance, better), text)
 
 
 class HotkeyTests(unittest.TestCase):

@@ -52,6 +52,10 @@ Answers carry the request's `id`.
   `"use":["Exalted Orb","Omen of Dextral Exaltation"]` tries a step of your own. `yours` in the answer
   has its outcomes like the others, or `"possible":false` and `why`. Items the plan never leads to
   are worked out then. `"use":"all"` answers for every step there is.
+- `{"cmd":"route"}` takes an item like `next` does, and lists the few steps that lead from it to the
+  finished item when each goes well: the plan's likeliest way through, without doing anything twice.
+  Each step has the item before it (`have`), its `move`, its `outcomes`, and the one it needs (`goal`).
+  `over` says that the item isn't worth finishing, so the steps start from a white base.
 - `{"cmd":"steps"}` lists every set of materials that makes a step on the solved item, the main one first.
 - `{"cmd":"stop"}` stops solving. A new `solve` does too.
 

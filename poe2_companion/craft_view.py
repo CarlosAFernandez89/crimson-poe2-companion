@@ -6,7 +6,6 @@ import json
 import logging
 import random
 import re
-import time
 from pathlib import Path
 from typing import Callable
 
@@ -38,11 +37,13 @@ from .craft_play import (
     Entry,
     Play,
     Result,
+    Step,
     Way,
     line,
     mods_of,
     money,
     odds,
+    read_route,
     read_way,
     results,
     uses,
@@ -62,7 +63,6 @@ SHOWN = 7  # results before the rest is folded away
 GOOD, BAD, GOLD, PLAIN = "#9ccf8a", "#ef8d7c", "#e9c65c", "#8a7a74"
 ORDERS = {"cheap": "Cheapest to finish", "chance": "Best chance", "now": "Lowest price now"}
 NEW, OWN = "new", "own"  # the ways that don't come from the solver's list
-MOST_CLICKS = 20000
 ON_ITS_OWN = {
     "Catalyst": "A catalyst alone adds no modifier. Use it with an Exalted Orb and Omen of Catalysing Exaltation.",
     "Omen": "An omen does nothing alone. Pick what it changes first.",
@@ -368,8 +368,8 @@ class CraftWindow(GamePanel):
         self.order = "cheap"
         self.more = False  # every result, also the rare ones
         self.problem = ""
-        self.playing = False  # to the end, by itself
-        self._known: dict[str, dict] = {}  # answers while it plays
+        self.listing = False  # shows the steps to the end in place of the choices
+        self.route: dict | None = None  # the solver's answer for those
         self.divine = crafting.load()["divine"]
         self.prices: dict[str, float] = {}  # in Exalted Orbs, as far as the exchange has them
         self.prices_from = 0
@@ -440,19 +440,22 @@ class CraftWindow(GamePanel):
         body = QWidget()
         column = _column(body, 10, (18, 12, 16, 16))
         bar = _row(14)
-        bar.addWidget(craft_label("What to use next", "title", wrap=False))
+        self.heading = craft_label("", "title", wrap=False)
+        bar.addWidget(self.heading)
         self.orders = Segments("Order", ORDERS, self.order)
         self.orders.picked.connect(self._reorder)
         bar.addWidget(self.orders)
         bar.addStretch(1)
-        self.stop_button = button("Stop", self.stop_playing, "small")
-        self.stop_button.hide()
-        bar.addWidget(self.stop_button)
+        self.back_button = button("Back to your choices", self.hide_route, "small")
+        bar.addWidget(self.back_button)
         column.addLayout(bar)
         self.news = label("", "muted")
         column.addWidget(self.news)
         self.tree = Tree()
         column.addWidget(self.tree)
+        self.list = plain()
+        self.list_column = _column(self.list, 8)
+        column.addWidget(self.list)
         self.steps = plain()
         self.steps_column = _column(self.steps, 8, (0, 14, 0, 0))
         column.addWidget(self.steps)
@@ -475,22 +478,23 @@ class CraftWindow(GamePanel):
             self.show_import(item_text)
         elif self.pages.currentWidget() in (self.start_page, self.play_page):
             self.show_play()
-        if self.play and (self.plan is None or self.prices_from != self.worth.newest()) and not self.playing:
+        if self.play and (self.plan is None or self.prices_from != self.worth.newest()):
             self.solve()
         self._come_forward(area)
 
     def prices_updated(self) -> None:
         """The exchange's first prices replace the ones that came with the app. Later ones wait for the next time it opens."""
-        if self.isVisible() and self.play and not self.prices_from and not self.playing and self.worth.newest():
+        if self.isVisible() and self.play and not self.prices_from and self.worth.newest():
             self.solve()
 
     def _leave(self) -> None:
-        self.stop_playing()
         self.save()
 
     def step_back(self) -> None:
         """Esc: from a page to the craft, and from there to the game."""
-        if self.pages.currentWidget() in (self.start_page, self.play_page):
+        if self.listing and self.pages.currentWidget() is self.play_page:
+            self.hide_route()
+        elif self.pages.currentWidget() in (self.start_page, self.play_page):
             self.dismiss()
         else:
             self.show_play()
@@ -526,20 +530,17 @@ class CraftWindow(GamePanel):
         self.redraw()
 
     def show_import(self, text: str = "") -> None:
-        self.stop_playing()
         if not text:
             text = QGuiApplication.clipboard().text()
         self.import_page.start(text if "Rarity: " in text else "")
         self.pages.setCurrentWidget(self.import_page)
 
     def new_item(self) -> None:
-        self.stop_playing()
         before = self.play.craft if self.play else Craft("Rings")
         self.goal_page.start(Craft(before.page, level=before.level, cost=before.cost, careful=before.careful), None)
         self.pages.setCurrentWidget(self.goal_page)
 
     def change_goal(self) -> None:
-        self.stop_playing()
         self.goal_page.start(self.play.craft, None, keep=True)
         self.pages.setCurrentWidget(self.goal_page)
 
@@ -584,7 +585,6 @@ class CraftWindow(GamePanel):
         self._solve(self.play, None, lambda: None)
 
     def _solve(self, play: Play, page: GoalPage | None, failed: Callable[[], None]) -> None:
-        self.stop_playing()
         say = page.say if page else self._say
         say("Working out the cheapest way")
 
@@ -596,10 +596,9 @@ class CraftWindow(GamePanel):
                 return
             play.craft.want = answer["want"]
             if play is not self.play:
-                self.chosen = ""
+                self.chosen, self.listing = "", False
             self.play, self.plan, self.own = play, answer, None
             self.own_page.forget()
-            self._known = {}
             self.ask_next()
             if page:
                 self.show_play()
@@ -631,6 +630,8 @@ class CraftWindow(GamePanel):
                 best = NEW if answer["do"] == "start_over" else "0"
                 for way in self.ways:
                     way.best = way.key == best
+                if self.listing:
+                    self._ask_route()
             self.redraw()
 
         self.engine.ask(came, cmd="next", ways=12, **play.here())
@@ -647,6 +648,7 @@ class CraftWindow(GamePanel):
     def _before(self) -> None:
         self.play.keep()
         self.chosen, self.more, self.own = "", False, None
+        self.listing, self.route = False, None
 
     def take(self, way: Way, result: Result, invent: bool) -> None:
         self._before()
@@ -667,7 +669,6 @@ class CraftWindow(GamePanel):
         self.ask_next()
 
     def undo(self) -> None:
-        self.stop_playing()
         if self.play.step_back():
             self.chosen, self.more, self.own = "", False, None
             self.ask_next()
@@ -677,54 +678,29 @@ class CraftWindow(GamePanel):
         self.play = Play(self.play.craft)
         self.ask_next()
 
-    def play_on(self) -> None:
-        """Plays the plan until the item is finished."""
-        self._before()
-        self.playing = True
-        self.stop_button.show()
-        self._play_some()
+    def show_route(self) -> None:
+        """The few steps that lead to the finished item, when each goes well."""
+        self.listing = True
+        self._ask_route()
 
-    def stop_playing(self) -> None:
-        if self.playing:
-            self.playing = False
-            self.stop_button.hide()
-            self._known = {}
-            self.ask_next()
+    def hide_route(self) -> None:
+        self.listing, self.route = False, None
+        self.redraw()
 
-    def _play_some(self) -> None:
+    def _ask_route(self) -> None:
         play = self.play
-        until = time.monotonic() + 0.02  # then the window gets a turn
-        while self.playing and play is self.play:
-            if play.clicks >= MOST_CLICKS:
-                break
-            key = json.dumps(play.have)
-            answer = self._known.get(key)
-            if answer is None:
-                def came(answer: dict, key: str = key) -> None:
-                    if self.playing and play is self.play:
-                        if not answer["ok"]:
-                            self.stop_playing()
-                            return
-                        self._known[key] = answer
-                        play.have = answer.get("have")
-                        self._known[json.dumps(play.have)] = answer
-                        self._play_some()
 
-                self.engine.ask(came, cmd="next", ways=1, **play.here())
-                self.news.setText(f"Playing. {play.clicks:,} clicks and {self.money(play.spent)} so far")
+        def came(answer: dict) -> None:
+            if play is not self.play or not self.listing:
                 return
-            if answer["do"] == "done":
-                break
-            if answer["do"] == "start_over" and play.have is not None:
-                play.start_over()
+            if answer["ok"]:
+                self.route = answer
+                self.scroll.verticalScrollBar().setValue(0)
             else:
-                way = read_way(play.craft.page, play.have, answer["ways"][0], "0")
-                play.take(way, self._pick(way), invent=True)
-            if time.monotonic() > until:
-                self.news.setText(f"Playing. {play.clicks:,} clicks and {self.money(play.spent)} so far")
-                QTimer.singleShot(0, self._play_some)
-                return
-        self.stop_playing()
+                self.listing, self.problem = False, f"{answer['error']}."
+            self.redraw()
+
+        self.engine.ask(came, cmd="route", **play.here())
 
     # --------------------------------------------------------- drawing
 
@@ -746,9 +722,17 @@ class CraftWindow(GamePanel):
         return sorted(ways, key=orders[self.order])
 
     def draw(self) -> None:
-        if self.play is None or self.pages.currentWidget() is not self.play_page or self.playing:
+        if self.play is None or self.pages.currentWidget() is not self.play_page:
             return
         self._draw_side()
+        self.heading.setText("Steps to the finished item" if self.listing else "What to use next")
+        for part, shown in ((self.orders, not self.listing), (self.tree, not self.listing), (self.steps, not self.listing),
+                            (self.back_button, self.listing), (self.list, self.listing)):  # fmt: skip
+            part.setVisible(shown)
+        if self.listing:
+            if self.route and not self.problem:
+                self._draw_route()
+            return
         self._draw_steps()
         play = self.play
         self.tree.clear()
@@ -993,7 +977,7 @@ class CraftWindow(GamePanel):
             return
         row = _row()
         row.addWidget(main_button("Roll it", lambda: self.roll(way)))
-        row.addWidget(button("Play to the end", self.play_on))
+        row.addWidget(button("Steps to the end", self.show_route))
         row.addWidget(button("Change the step", lambda: self.show_own(way.names)))
         row.addStretch(1)
         column.addLayout(row)
@@ -1037,6 +1021,53 @@ class CraftWindow(GamePanel):
         words.addWidget(label(then, "small"))
         row.addWidget(middle, 1)
         return card.finish()
+
+    def _draw_route(self) -> None:
+        clear(self.list_column)
+        answer, page = self.route, self.play.craft.page
+        steps = read_route(page, answer)
+        self.news.setText(
+            ("Your item isn't worth finishing, so these start from a new white base. " if answer["over"] else "")
+            + f"{many_steps(len(steps))} when each one goes well. Misses make you repeat some, so on average it takes "
+            f"{self.money(answer['spend'])} and about {max(len(steps), round((answer['left'] - answer['spend']) / answer['effort'])):,} clicks."
+        )
+        hardest = max(steps, key=lambda step: step.spend)
+        for number, step in enumerate(steps, 1):
+            self.list_column.addWidget(self._step_card(number, step, step is hardest and len(steps) > 1 and step.spend > answer["spend"] / 2))
+
+    def _step_card(self, number: int, step: Step, hardest: bool) -> QWidget:
+        card = QFrame()
+        card.setProperty("craft", "step")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(px(12), px(9), px(12), px(9))
+        row.setSpacing(px(12))
+        top = Qt.AlignmentFlag.AlignTop
+        place = craft_label(str(number), "amount", wrap=False)
+        place.setFixedWidth(px(20))
+        row.addWidget(place, 0, top)
+        row.addWidget(Orbs(step.way.names[:4], self.pictures), 0, top)
+        words = _column(middle := plain(), 2)
+        first = step.way.move["kind"] == "start"
+        words.addWidget(label(uses(step.way.move) + (" on a white base" if first else ""), "strong"))
+        words.addWidget(label(f"{'You need' if step.chance < 0.9985 else 'Gives'}: {step.need}", "good"))
+        if step.misses:
+            words.addWidget(label("If it misses: " + ", ".join(f"{what} ({odds(chance).lower()})" for chance, what in step.misses[:3]), "small"))
+        words.addWidget(label(f"{step.have} of {len(self.play.craft.want)} wanted modifiers on the item after this", "small"))
+        row.addWidget(middle, 1)
+        numbers = _column(right := plain(), 0)
+        for text, kind in ((odds(step.chance), "chance"), (self.money(step.spend), "amount")):
+            one = craft_label(text, kind, wrap=False)
+            one.setAlignment(Qt.AlignmentFlag.AlignRight)
+            numbers.addWidget(one)
+        note = label("with the misses" if step.spend > step.way.now * 1.01 else "once", "small", wrap=False)
+        note.setAlignment(Qt.AlignmentFlag.AlignRight)
+        numbers.addWidget(note)
+        if hardest:
+            numbers.addSpacing(px(3))
+            numbers.addWidget(craft_label("Most of the cost", "pill", wrap=False), 0, Qt.AlignmentFlag.AlignRight)
+        numbers.addStretch(1)
+        row.addWidget(right)
+        return card
 
     def _draw_done(self) -> None:
         card = QFrame()
@@ -1100,6 +1131,10 @@ class CraftWindow(GamePanel):
         for at in range(across):
             grid.setColumnStretch(at, 1)
         column.addLayout(grid)
+
+
+def many_steps(count: int) -> str:
+    return "1 step" if count == 1 else f"{count} steps"
 
 
 # ------------------------------------------------------------------- pages

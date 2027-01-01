@@ -83,9 +83,10 @@ and the app works out the cheapest way to get them.
    way on: what it costs now, its chance, and what finishing costs on average if you use it. The cheapest
    is marked **Best**. Click a way to see everything that can come of it.
 4. Crafting for real? Do the step in game, then click the result you got, or import the item again and
-   choose **Go on with this item**. To try it out first, **Roll it** lets chance decide, and **Play to
-   the end** does the whole craft.
-5. **Use something else** takes a step of your own. It says whether the game allows it, and what comes of it.
+   choose **Go on with this item**. To try it out first, **Roll it** lets chance decide.
+5. **Steps to the end** lists the few steps that lead to the finished item when each one goes well: what you
+   need from it, how likely that is, and what to do if it misses.
+6. **Use something else** takes a step of your own. It says whether the game allows it, and what comes of it.
 
 Steps that can cost you a modifier, the item, or a prefix for good say so. An option plans without them.
 Prices come from the in-game exchange. Nobody outside Grinding Gear Games knows the real odds of each
