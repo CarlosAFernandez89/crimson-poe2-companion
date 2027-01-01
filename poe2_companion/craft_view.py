@@ -625,7 +625,8 @@ class CraftWindow(GamePanel):
         def came(answer: dict) -> None:
             if plan is self.plan and (answer["ok"] or answer["error"] != "stopped"):
                 self.other = answer
-                self.redraw()
+                if self.pages.currentWidget() is self.play_page:
+                    self._draw_side()  # not the ways, because one of them may be about to be clicked
 
         self.engine.ask(came, **craft.request(self._get_prices()) | {"cmd": "compare", "blue": not craft.blue})
 

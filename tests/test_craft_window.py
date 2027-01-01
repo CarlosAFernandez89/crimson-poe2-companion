@@ -302,9 +302,8 @@ class WindowTests(unittest.TestCase):
         self.solved()
         for order in craft_view.ORDERS:
             self.window.orders._pick(order)
-            self.wait(lambda: True)
             ways = self.window.sorted_ways()
-            self.assertEqual(len(ways), len(self.cards("way")))
+            self.wait(lambda: len(self.cards("way")) == len(ways) and not self.window._later.isActive())
         self.assertIn(craft_view.NEW, [way.key for way in ways])
         self.window.start_over()
         self.solved()
@@ -368,6 +367,11 @@ class WindowTests(unittest.TestCase):
         self.wait(lambda: window.other is not None)
         self.wait(lambda: "Staying blue until both are on" in self.texts(window.side))
         cheapest, blue = window.plan["cost"], window.other["cost"]
+        cards = self.cards("way")
+        window.other = None
+        window._compare()
+        self.wait(lambda: window.other is not None)
+        self.assertEqual(self.cards("way"), cards)  # the same ones, not new ones
         self.assertGreater(blue, cheapest)
         window.switch_blue()
         self.wait(lambda: window.play.craft.blue and window.plan["stay"] == 2 and window.other is not None)
