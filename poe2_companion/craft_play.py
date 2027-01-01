@@ -287,7 +287,9 @@ def difference(page: str, before: dict | None, after: dict) -> tuple[str, bool, 
             parts.append("its damage is turned")
         elif after.get("runes", []) != old.get("runes", []):
             parts.append("the rune is in")
-    if before is not None and after["rare"] and not old["rare"]:
+    elif not parts and after.get("white"):
+        parts.append("the rune is in")
+    if before is not None and after["rare"] and not old["rare"] and not old.get("white"):
         parts.append("the item turns rare")
     return ", ".join(parts) or "Nothing useful changes", up > down, down > up
 
@@ -501,14 +503,14 @@ class Play:
         for one in self.entries:
             mods.append({"side": SIDES[one.side]} | ({} if one.mod is None else {"mod": one.mod, "tier": one.tier or 1})
                         | {mark: True for mark in MARKS if getattr(one, mark)})  # fmt: skip
-        about = {"mods": mods, "rare": self.have["rare"], "runes": self.have.get("runes", [])} | {name: self.have[name] for name in ("end", "turned") if self.have.get(name)}
+        about = {"mods": mods, "rare": self.have["rare"], "runes": self.have.get("runes", [])} | {name: self.have[name] for name in ("end", "turned", "white") if self.have.get(name)}
         return about if self.have.get("new") else about | {"have": self.have}
 
     def load(self, read: dict) -> None:
         """Puts an item from the game on the table."""
         self.name = read["name"] if read["rarity"] == "Rare" and read["name"] != read["base"] else ""
         if read["rarity"] == "Normal":
-            self.have, self.entries = None, []
+            self.have, self.entries = EMPTY | {"white": True, "runes": read["runes"], "new": True} if read["runes"] else None, []
             return
         self.entries = sorted((
             Entry(SIDES.index(mod["side"]), re.sub(r"\([^()]*\)", "", mod["text"]), mod.get("mod"), mod.get("tier"),

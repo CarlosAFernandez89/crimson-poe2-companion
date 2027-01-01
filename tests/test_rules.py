@@ -87,6 +87,28 @@ class Limits(unittest.TestCase):
         with self.assertRaisesRegex(crafting.CraftError, "more than 1 suffixes"):
             self.engine.ask(cmd="solve", item="Rings", want=["4:4", "5:4"], **crafting.base_rules("Penumbra Ring"))
 
+    def test_a_rune_goes_in_at_any_stage(self):
+        rune, orb = "Uhtred's Sidereus", "Orb of Transmutation"
+        mods = crafting.load()["items"]["Boots_dex"]["mods"]
+        want = [[next(at for at, mod in enumerate(mods) if mod.get("rune") == rune and mod["side"] == side), 1] for side in (0, 1)]
+        plan = self.solve(item="Boots_dex", want=want, runes=list(crafting.RUNES), sockets=3)
+        # The way players do it: the rune first, and both modifiers before the item turns rare
+        self.assertEqual(plan["start"], rune)
+        steps = self.engine.ask(cmd="route", fresh=True)["steps"]
+        self.assertEqual([step["move"]["kind"] for step in steps[:3]], ["start", "transmute", "augment"])
+        for name in (rune, *crafting.RUNES):
+            white = crafting.check_step(self.engine, "Boots_dex", [name], fresh=True)
+            self.assertEqual([one["item"]["runes"] for one in white["outcomes"]], [[name]])
+            self.assertTrue(white["outcomes"][0]["item"]["white"])
+            for rare in (False, True):
+                self.assertTrue(crafting.check_step(self.engine, "Boots_dex", [name], rare=rare, mods=[{"side": "prefix"}])["possible"])
+        ready = {"white": True, "runes": [rune], "mods": []}
+        chance = lambda way: sum(one["chance"] for one in way["outcomes"] if one["item"]["good"])  # noqa: E731
+        self.assertGreater(chance(crafting.check_step(self.engine, "Boots_dex", [orb], **ready)), 0)
+        self.assertEqual(chance(crafting.check_step(self.engine, "Boots_dex", [orb], fresh=True)), 0)
+        self.assertIn("needs an Orb of Transmutation", crafting.check_step(self.engine, "Boots_dex", ["Exalted Orb"], **ready)["why"])
+        self.assertIn("already has this rune", crafting.check_step(self.engine, "Boots_dex", [rune], **ready)["why"])
+
     def test_more_quality_helps_a_catalyst(self):
         self.assertEqual(crafting.base_rules("Breach Ring")["more_quality"], 20)
         want = ["14:1", "9:1", "10:1"]

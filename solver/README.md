@@ -88,6 +88,9 @@ The rules are in `model.h`. These aren't certain:
 items it's for, and whether the planner can use it. `tools/build_craft_rules.py` makes it, and
 `tests/test_rules.py` fails when something new isn't in it.
 
+- Runes go into an item at any stage, a white base included. The plan waits with Serle's Triumph and
+  Astrid's Creativity until the item is rare: it isn't known whether their places count on a blue one.
+
 Guessed, because nobody has published the odds. The window says so next to these steps:
 
 - Modifiers from special runes, Bloodvials and liquid emotions are as likely as an ordinary one, or as each other.

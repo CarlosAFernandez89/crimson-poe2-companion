@@ -381,7 +381,7 @@ def start_from(read: dict) -> dict:
     """What the solver needs to know of an item that read_item() has read."""
     out = {"level": read["level"], "limits": read["limits"], "never": read["never"], "runes": read["runes"], "more_quality": read["more_quality"], "sockets": read["sockets"]}
     if read["rarity"] == "Normal":
-        return out
+        return out | ({"from": {"white": True, "runes": read["runes"], "mods": []}} if read["runes"] else {})
     keep = ("mod", "tier", "side", "fractured", "desecrated", "crafted")
     end = {"end": "corrupted"} if read["corrupted"] else {}
     return out | {"from": end | {"rare": read["rarity"] == "Rare", "runes": read["runes"], "mods": [{key: mod[key] for key in keep if key in mod} for mod in read["mods"]]}}
@@ -419,6 +419,8 @@ def materials(move: dict) -> str:
 
 def have(item: str, state: dict) -> str:
     """An item in the solver's terms, in words."""
+    if state.get("white"):
+        return "white with " + " and ".join(state.get("runes", []))
     parts = [names(item, state["good"])] if state["good"] else []
     if state["low"]:
         parts.append("too low " + names(item, state["low"]))

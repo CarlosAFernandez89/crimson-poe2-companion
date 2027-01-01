@@ -75,9 +75,10 @@ struct Solver {
     uint8_t pack[256] = {};
     std::vector<uint8_t> unpack;
     uint32_t key(const State& s) const {
+        // A white item takes the place of one that can't be: blue, with a fractured prefix it doesn't have
         uint32_t marks = m.n + 3, k = s.rare;
         for (int i = 0; i < m.n; i++) k = k * values[i] + s.t[i];
-        k = (((k * junk[0] + s.junk[0]) * junk[1] + s.junk[1]) * marks + s.fractured) * marks + s.desecrated;
+        k = (((k * junk[0] + s.junk[0]) * junk[1] + s.junk[1]) * marks + (s.white ? 1 : s.fractured)) * marks + s.desecrated;
         k = k * marks + s.crafted;
         if (second > 1) k = k * second + s.second;
         if (ends > 1) k = k * ends + s.end;
@@ -94,6 +95,7 @@ struct Solver {
         s.junk[1] = take(junk[1]); s.junk[0] = take(junk[0]);
         for (int i = m.n; i--;) s.t[i] = take(values[i]);
         s.rare = uint8_t(k);
+        if (!s.rare && s.fractured == 1 && !s.junk[0]) { s.white = 1; s.fractured = 0; }
         return s;
     }
     int64_t find(uint32_t k) const {

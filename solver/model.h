@@ -90,7 +90,7 @@ constexpr uint8_t CORRUPTED = 1, ENCHANTED = 2, FINISHED = 3;
 // An item as the solver sees it. Marks (fractured, desecrated, crafted) are 0 for none,
 // 1 or 2 for an unwanted prefix or suffix, and 3 + i for target i.
 struct State {
-    uint8_t rare = 0, t[MAX_TARGETS] = {}, junk[2] = {}, fractured = 0, desecrated = 0, crafted = 0, second = 0, runes = 0, end = 0;  // second: another crafted one, never above the first
+    uint8_t rare = 0, t[MAX_TARGETS] = {}, junk[2] = {}, fractured = 0, desecrated = 0, crafted = 0, second = 0, runes = 0, end = 0, white = 0;  // second: another crafted one, never above the first. white: no modifiers yet, but a rune can be in
     bool operator==(const State&) const = default;
 };
 
@@ -104,7 +104,7 @@ inline void put(Dist& d, const State& s, double p) {
 }
 
 enum class Kind : uint8_t { Augment, Regal, UpgradeEssence, Annul, AnnulDesecrated, Chaos, Exalt, ExaltTwo, Bone, BoneReplace, AbyssBone, Swap, Fracture, Forge, Alchemy, Socket,
-                            Flux, Turn, Upgrade, Blood, Vaal, Architect, Sacrifice, Siphon, Putrefy };
+                            Flux, Turn, Upgrade, Blood, Vaal, Architect, Sacrifice, Siphon, Putrefy, Transmute };
 
 struct Move {
     Kind kind;
@@ -154,7 +154,7 @@ struct Model {
     int wanted[2] = {};
     std::vector<Pool> pools;
     std::vector<Move> moves;
-    struct Start { std::string name; double cost; Dist d; Kind kind; int pool; };
+    struct Start { std::string name; double cost; Dist d; Kind kind; int pool, rune = 0; };
     std::vector<Start> starts;
     Dist alchemy[4];
     // Modifiers of another element that stand for a wanted one. One element stands for one wanted modifier, the first it can
@@ -551,10 +551,17 @@ struct Model {
         }
         if (m.value == LIKE && m.target >= 0 && x.t[m.target]) { Move k = m; k.target = -1; k.value = GOOD; return apply(x, k, out, tmp, wise); }  // just another one
         if (x.end && m.kind != Kind::Architect && m.kind != Kind::Sacrifice && m.kind != Kind::Siphon) return false;
+        if (x.white ? m.kind != Kind::Transmute && m.kind != Kind::Alchemy && m.kind != Kind::Socket : m.kind == Kind::Transmute) return false;
         int c[2] = {count(x, 0), count(x, 1)}, all = c[0] + c[1], full = room(x, 0) + room(x, 1), side = m.side;
         bool open[2] = {c[0] < room(x, 0), c[1] < room(x, 1)};
         int loose = all - (x.fractured > 0);
         switch (m.kind) {
+            case Kind::Transmute: {
+                State y = x;
+                y.white = 0;
+                add(y, with(m.pool, x), -1, 1, out);
+                break;
+            }
             case Kind::Augment:
                 if (x.rare || all >= full) return false;
                 add(x, with(m.pool, x), -1, 1, out);
@@ -694,8 +701,8 @@ struct Model {
                 for (auto& o : out) o.s.runes = uint8_t(x.runes & ~MORE_QUALITY);
                 break;
             case Kind::Socket: {
-                // The ones that only help a rare item can wait until it is one
-                if ((!x.rare && !(m.target & (ROLLS | ROLLS << 1))) || (x.runes & m.target) || !free(x)) return false;
+                // A rune goes in at any stage. In a plan, the ones that only help a rare item wait until it is one
+                if ((wise && !x.rare && !(m.target & (ROLLS | ROLLS << 1))) || (x.runes & m.target) || !free(x)) return false;
                 State y = x;
                 y.runes |= uint8_t(m.target);
                 put(out, y, 1);
@@ -865,11 +872,19 @@ private:
             s.cost = price(s.name);
             add(empty, pools[s.pool], -1, 1, s.d);
             if (s.cost >= 0 && !s.d.empty()) starts.push_back(std::move(s));
+            move({.kind = Kind::Transmute, .pool = pool(BLUE[g])}, {{std::string(GRADE[g]) + "Orb of Transmutation", 1}});
             move({.kind = Kind::Augment, .pool = pool(BLUE[g])}, {{std::string(GRADE[g]) + "Orb of Augmentation", 1}});
         }
         move({.kind = Kind::Annul}, {{"Orb of Annulment", 1}});
         if (!cap) return;
         for (int bit : {FOURTH_SUFFIX, SECOND_CRAFTED, ROLLS, ROLLS << 1}) if (q.runes & bit) move({.kind = Kind::Socket, .target = bit}, {{runeName(bit), 1}});
+        // A rune that lets its own modifiers roll is best in the base before the first orb
+        for (int bit : {ROLLS, ROLLS << 1}) if ((q.runes & bit) && price(runeName(bit)) >= 0) {
+            State x;
+            x.white = 1;
+            x.runes = uint8_t(bit);
+            starts.push_back({runeName(bit), price(runeName(bit)), {{x, 1}}, Kind::Socket, -1, bit});
+        }
         if (double p = price("Orb of Alchemy"); p >= 0) {
             Start s{"Orb of Alchemy", p, {}, Kind::Regal, pool(0)};
             for (int k = 0; k < 4; k++) {

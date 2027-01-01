@@ -205,7 +205,7 @@ static std::string materials(const Move& m) {
 }
 static const char* kindName(Kind k) {
     static const char* NAMES[] = {"augment", "regal", "essence", "annul", "annul_desecrated", "chaos", "exalt", "exalt_two", "bone", "bone_replace", "abyss_bone", "swap", "fracture", "forge", "alchemy", "socket",
-                                  "flux", "turn", "upgrade", "blood", "vaal", "architect", "sacrifice", "siphon", "putrefy"};
+                                  "flux", "turn", "upgrade", "blood", "vaal", "architect", "sacrifice", "siphon", "putrefy", "transmute"};
     return NAMES[(int)k];
 }
 static int goodMask(const State& s, int n) { int mask = 0; for (int i = 0; i < n; i++) mask |= (s.t[i] == 1) << i; return mask; }
@@ -236,6 +236,7 @@ static std::string describe(const Model& m, const State& s) {
     if (any) out.put("runes", runes.done());
     if (s.runes & TURNED) out.put("turned", "true");
     if (s.end) out.str("end", END[s.end]);
+    if (s.white) out.put("white", "true");
     return out.done();
 }
 // The warnings that go with a step
@@ -354,9 +355,11 @@ static State readState(const Json& j, const Model& m) {
         runes(h);
         if (auto& side = h["grown"]; side) s.runes |= uint8_t((side.str() == "suffix" ? FOURTH_SUFFIX : FOURTH_PREFIX) & m.q.grown);
         if (h["more_quality"]) s.runes |= MORE_QUALITY;
+        s.white = (bool)h["white"];
         return s;
     }
     s.rare = (bool)j["rare"];
+    s.white = (bool)j["white"];
     runes(j);
     std::vector<Model::Has> has;
     for (auto& h : j["mods"].list) {
@@ -411,6 +414,7 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
         mine.rare = given.rare;
         mine.runes = given.runes;
         mine.end = given.end;
+        mine.white = given.white;
         for (auto& h : j["from"]["mods"].list) {
             int mod = (int)h["mod"].num(-1);
             mine.has.push_back({mod, (int)h["tier"].num(1) - 1, mod >= 0 ? m.q.item.mods.at(mod).side : h["side"].str() == "suffix", mod >= 0 ? sim.family[(size_t)mod] : 255, (bool)h["desecrated"], (bool)h["crafted"], (bool)h["fractured"]});
@@ -482,16 +486,12 @@ static Own ownStep(Model& m, const State* s, const Json& item, std::vector<std::
     try {
         auto step = m.step(std::move(names));
         own.unpriced = step.unpriced;
-        if (!s) {
-            own.why = "A white item needs an Orb of Transmutation or an Orb of Alchemy first";
-            for (auto& start : m.starts) if (start.name == step.start) {
-                Move k{.kind = Kind::Alchemy, .cost = start.cost + m.q.base, .effort = 2 * m.q.effort, .materials = {{start.name, 1}}};
-                own.why.clear();
-                own.can.push_back({k, start.d});
-            }
-            return own;
+        State base;
+        base.white = 1;
+        if (!s) {  // the base has to be bought too
+            s = &base;
+            for (auto& k : step.moves) { k.cost += m.q.base; k.effort += m.q.effort; }
         }
-        if (step.moves.empty()) own.why = "Only works on a white item";
         for (auto& k : step.moves) {
             auto why = m.why(*s, k);
             // An essence can also clash with an unwanted modifier, which only the item itself shows

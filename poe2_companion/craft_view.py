@@ -862,7 +862,7 @@ class CraftWindow(GamePanel):
     def _item_card(self) -> QWidget:
         play, craft = self.play, self.play.craft
         rare = bool(play.have and play.have["rare"])
-        rarity = "white" if play.have is None else "rare" if rare else "magic"
+        rarity = "white" if play.have is None or play.have.get("white") else "rare" if rare else "magic"
         card = QFrame()
         card.setProperty("craft", "item")
         card.setProperty("rarity", rarity)
@@ -875,11 +875,13 @@ class CraftWindow(GamePanel):
         level = label(f"Item level {craft.level}, {rarity}", "small")
         level.setAlignment(Qt.AlignmentFlag.AlignCenter)
         column.addWidget(level)
-        if play.have is None:
+        if rarity == "white":
             nothing = label("No modifiers yet", "muted")
             nothing.setAlignment(Qt.AlignmentFlag.AlignCenter)
             nothing.setContentsMargins(0, px(10), 0, px(6))
             column.addWidget(nothing)
+            if play.have:
+                column.addWidget(label("Rune: " + ", ".join(play.have["runes"]), "small"))
             return card
         for side in (0, 1):
             mine = [one for one in play.entries if one.side == side]
@@ -970,7 +972,7 @@ class CraftWindow(GamePanel):
             elif way.move["kind"] == "turn":
                 text = "Turns its damage"
             else:
-                text = OPENS.get(way.names[0], "Lets its own modifiers roll" if way.move["kind"] == "socket" else "Adds none you want yet")
+                text = OPENS.get(way.names[0], "Lets its own modifiers roll" if way.names[0] in crafting.RUNE_LINES else "Adds none you want yet")
             facts.append(label(text, "good" if max(way.chance, way.ends) > 0.2 else "small"))
             if way.room:
                 text = "Prefix or suffix, 50% each" if 0.01 < way.room[0] < 0.99 else f"Always a {SIDES[way.room[0] < 0.5]}"

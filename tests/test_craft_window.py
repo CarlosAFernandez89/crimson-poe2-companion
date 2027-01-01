@@ -259,7 +259,7 @@ class WindowTests(unittest.TestCase):
         self.wait(lambda: window.route is not None)
         steps = craft_play.read_route("Boots_dex", window.route)
         kinds = [step.way.move["kind"] for step in steps]
-        self.assertIn("socket", kinds)
+        self.assertEqual(steps[0].way.names, ["Uhtred's Sidereus"])  # into the white base
         self.assertIn("vaal", kinds)  # an Architect's Orb can come after it
         self.assertLess(steps[-1].chance, 0.1)
         self.assertTrue(steps[-1].way.about)
@@ -330,6 +330,29 @@ class WindowTests(unittest.TestCase):
         window.engine.ask(lambda answer: window.use_own(answer["yours"]), cmd="next", use=["Orb of Alchemy"], ways=1, fresh=True)
         self.wait(lambda: window.own is not None and window.pages.currentWidget() is window.play_page)
         self.assertIn("Yours", sum((self.texts(card) for card in self.cards("way")), []))
+
+    def test_a_rune_in_a_white_base(self):
+        window, page = self.window, self.window.own_page
+        rune = "Uhtred's Sidereus"
+        fast = next(at for at, mod in enumerate(craft_play.mods_of("Boots_dex")) if mod.get("rune") == rune)
+        window.open(0)
+        window.begin(Craft("Boots_dex", want=[[fast, 1], [1, 3]]), None)
+        self.solved()
+        window.show_own()
+        self.wait(lambda: page.steps is not None)
+        page.mine = [rune]
+        page.ask()
+        self.wait(lambda: "Possible" in self.texts(page.inside))
+        window.engine.ask(lambda answer: window.use_own(answer["yours"]), cmd="next", use=[rune], ways=1, fresh=True)
+        self.wait(lambda: window.own is not None and window.pages.currentWidget() is window.play_page)
+        window.roll(next(way for way in window.ways if way.names == [rune]))
+        self.solved()
+        self.assertTrue(window.play.have["white"])
+        self.assertIn(f"Rune: {rune}", self.texts(window.side))
+        self.assertIn("No modifiers yet", self.texts(window.side))
+        self.assertIn("transmute", [way.move["kind"] for way in window.ways if way.key != craft_view.NEW])
+        again = Play.from_json(json.loads(json.dumps(window.play.to_json())))
+        self.assertEqual(again.here(), window.play.here())
 
     def test_what_does_not_work_is_said(self):
         self.window.open(0)

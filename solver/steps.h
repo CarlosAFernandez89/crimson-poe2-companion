@@ -2,7 +2,6 @@
 
 struct Step {
     std::vector<Move> moves;  // what it can mean. The one that fits the item counts
-    std::string start;  // or what it does to a white base
     bool whittle = false;  // the lowest modifier goes
     bool lock = false;
     std::vector<std::string> unpriced;
@@ -46,8 +45,8 @@ Step step(std::vector<std::string> names) {
     int grade = main.rfind("Greater ", 0) == 0 ? 1 : main.rfind("Perfect ", 0) == 0 ? 2 : 0;
     std::string plain = grade ? main.substr(8) : main;
     bool found = true;
-    if (plain == "Orb of Transmutation") out.start = main;
-    else if (main == "Orb of Alchemy") { out.start = main; m.kind = Kind::Alchemy; out.moves = {m}; }
+    if (plain == "Orb of Transmutation") { m.kind = Kind::Transmute; m.pool = pool(BLUE[grade]); out.moves = {m}; }
+    else if (main == "Orb of Alchemy") { m.kind = Kind::Alchemy; out.moves = {m}; }
     else if (plain == "Orb of Augmentation") { m.kind = Kind::Augment; m.pool = pool(BLUE[grade]); out.moves = {m}; }
     else if (main == "Orb of Annulment") {
         if (has("Omen of Light")) m.kind = Kind::AnnulDesecrated; else sides("Annulment");
@@ -103,7 +102,7 @@ Step step(std::vector<std::string> names) {
     for (int bit : {FOURTH_SUFFIX, SECOND_CRAFTED, ROLLS, ROLLS << 1}) if (!found && runeName(bit) == main) {
         m.kind = Kind::Socket;
         m.target = bit;
-        if (!(q.runes & m.target)) fail("Allow " + main + " for this craft first");
+        if (!(q.runes & m.target)) fail(bit & (ROLLS | ROLLS << 1) ? "None of the modifiers you want comes from " + main + ". Pick one that does, and the plan can use it" : "Allow " + main + " for this craft first");
         out.moves = {m};
         found = true;
     }
@@ -192,7 +191,9 @@ std::string why(const State& x, const Move& m) const {
     static const char* FULL[2] = {"The prefixes are full", "The suffixes are full"};
     std::string gives = m.also == -2 && m.value != LIKE && m.target >= 0 && taken(x, m.target) ? "The item already has a modifier of the kind this gives" : "";
     if (x.end && m.kind != Kind::Architect && m.kind != Kind::Sacrifice && m.kind != Kind::Siphon) return "The item is corrupted, so this can't change it any more";
+    if (x.white && m.kind != Kind::Transmute && m.kind != Kind::Alchemy && m.kind != Kind::Socket) return "A white item needs an Orb of Transmutation or an Orb of Alchemy first";
     switch (m.kind) {
+        case Kind::Transmute: return x.white ? "" : "Only works on a white item";
         case Kind::Alchemy: return x.rare ? "Only works on a white or blue item" : "";
         case Kind::Augment: return x.rare ? "Only works on a blue item" : all >= full ? "This blue item has no room for another modifier" : "";
         case Kind::Regal: case Kind::UpgradeEssence: return x.rare ? "Only works on a blue item" : !all ? "The item needs a modifier first" : gives;
@@ -234,7 +235,7 @@ std::string why(const State& x, const Move& m) const {
             return "";
         case Kind::Fracture:
             return !x.rare ? "Only works on a rare item" : x.fractured ? "The item already has a fractured modifier" : all - (x.desecrated > 0) < 4 ? "It needs 4 modifiers, not counting a desecrated one" : "";
-        case Kind::Socket: return x.runes & m.target ? "The item already has this rune, and only one of each works" : !x.rare && !(m.target & (ROLLS | ROLLS << 1)) ? "Socket it once the item is rare" : free(x) ? "" : "There's no free augment socket left";
+        case Kind::Socket: return x.runes & m.target ? "The item already has this rune, and only one of each works" : free(x) ? "" : "There's no free augment socket left";
         case Kind::Flux: return x.t[m.target] != LIKE ? "The item has no other resistance that would turn into the one you want" : x.fractured == 3 + m.target ? "That modifier is fractured, so it can't change" : "";
         case Kind::Turn: return !x.rare ? "Only works on a rare item" : x.runes & TURNED ? "The item already had a rune of Aldur" : free(x) ? "" : "There's no free augment socket left";
         case Kind::Upgrade: return x.fractured ? "The item already has a fractured modifier" : x.t[m.target] != NEARLY ? "No wanted modifier is exactly one tier too low" : "";

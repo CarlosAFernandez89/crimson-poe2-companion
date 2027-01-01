@@ -21,7 +21,7 @@ struct Simulator {
     std::vector<int> target;  // per modifier
 
     using Has = Model::Has;
-    struct Craft { bool rare = false; std::vector<Has> has; int runes = 0, end = 0; };
+    struct Craft { bool rare = false; std::vector<Has> has; int runes = 0, end = 0; bool white = false; };
 
     explicit Simulator(const Solver& solver) : v(solver), m(solver.m) {
         auto& mods = m.q.item.mods;
@@ -48,6 +48,7 @@ struct Simulator {
         s.rare = c.rare;
         s.runes = (uint8_t)c.runes;
         s.end = (uint8_t)c.end;
+        s.white = c.white;
         m.place(s, c.has);
         return s;
     }
@@ -156,6 +157,7 @@ struct Simulator {
             return true;
         }
         switch (k.kind) {
+            case Kind::Transmute: c.white = false; [[fallthrough]];
             case Kind::Augment: add(c, k.pool, -1, r); break;
             case Kind::Regal: c.rare = true; add(c, k.pool, -1, r); break;
             case Kind::UpgradeEssence: c.rare = true; essence(k.target, m.sides[k.target], k.tier); break;
@@ -268,7 +270,8 @@ struct Simulator {
                 out.bases++;
                 out.currency += m.q.base + s0.cost;
                 out.clicks += 1;
-                if (s0.kind == Kind::Regal) { c.rare = true; for (int i = 0; i < 4; i++) add(c, s0.pool, -1, r); }
+                if (s0.kind == Kind::Socket) { c.white = true; c.runes = s0.rune; }
+                else if (s0.kind == Kind::Regal) { c.rare = true; for (int i = 0; i < 4; i++) add(c, s0.pool, -1, r); }
                 else add(c, s0.pool, -1, r);
             }
             while (true) {
