@@ -47,6 +47,10 @@ PAID_IN = {"G1_13_1": "G1_town", "G2_8": "G2_town", "G4_2_2": "G4_town", "G5_6":
 LOGGED, SPOKEN, PASSED, TICKED = "log", "speech", "passed", "you"  # how a step got ticked
 SKIPPED = "skipped"  # not done, and not going to be
 
+# Steps are saved by their place in the route, so moving one in leveling.json needs a line here.
+# Each is one change: where a step was, and where it is now.
+MOVES = (("46.0", "43.0"),)
+
 
 @dataclass(frozen=True)
 class Event:
@@ -62,6 +66,7 @@ class Step:
     text: str  # with [b] around names
     reward: str = ""
     optional: bool = False
+    main: bool = False  # only a league's first character does it
     league: bool = False
     permanent: str = ""  # points if the game logs it, other if it doesn't
     short: str = ""
@@ -127,6 +132,20 @@ def _names() -> frozenset[str]:
     return frozenset(
         name.casefold() for step in steps().values() for name in step.on.get("talk", []) + step.on.get("fight", [])
     )
+
+
+def _moved(key: str, moves: tuple[tuple[str, str], ...]) -> str:
+    """What a step saved before these moves is called now."""
+    for source, target in moves:
+        if key == source:
+            key = target
+            continue
+        place, count = map(int, key.split("."))
+        (out, out_count), (into, into_count) = (map(int, end.split(".")) for end in (source, target))
+        count -= place == out and count > out_count
+        count += place == into and count >= into_count
+        key = f"{place}.{count}"
+    return key
 
 
 def _place(key: str) -> int:
@@ -317,7 +336,8 @@ class Run:
             return False
         if section.area not in TOWNS:
             return place <= self.joined or all(self.spent.get(area, 0) >= QUICK for area in section.after)
-        before = next((i for i in range(place - 1, -1, -1) if sections[i].area not in TOWNS), 0)
+        zones = (i for i in range(place - 1, -1, -1) if sections[i].area not in TOWNS and not self._pointless(i))
+        before = next(zones, 0)
         if place in self.been or sections[before].act < section.act or section.area == END:
             return True
         if section.act > self.section.act:  # straight to a later act's town
@@ -477,7 +497,12 @@ class Run:
 
     def spare(self, step: Step) -> bool:
         """A step an alt can leave out."""
-        return self.alt and step.optional
+        return self.alt and (step.optional or step.main)
+
+    def _pointless(self, place: int) -> bool:
+        """Whether an alt can leave out the whole section, and it's not for side content."""
+        steps_here = route()[place].steps
+        return all(self.spare(step) for step in steps_here) and any(step.main for step in steps_here)
 
     def left(self, league: bool = True, extra: bool = True, place: int | None = None) -> list[Step]:
         """Steps still to do in a section, starting with the ones for the side area you're in."""
@@ -507,7 +532,7 @@ class Run:
     def then(self) -> Section | None:
         """The section after this one. Ones that wait for a skipped section come after it."""
         sections = route()
-        later = [i for i in range(self.here + 1, len(sections)) if i not in self.closed]
+        later = [i for i in range(self.here + 1, len(sections)) if i not in self.closed and not self._pointless(i)]
         if not later:
             return None
         first = later[0]
@@ -532,7 +557,7 @@ class Run:
         return {
             option.name: sorted(value) if isinstance(value := getattr(self, option.name), set) else value
             for option in fields(self)
-        }
+        } | {"moves": len(MOVES)}
 
     @classmethod
     def read(cls, row: dict) -> Run:
@@ -542,6 +567,11 @@ class Run:
             row["been"] = [*row["closed"], row["here"]]
             row["spent"] = dict.fromkeys(row["seen"], float(QUICK))
             row["came"] = row["played"]
+        moves = MOVES[row.get("moves", 0):]
+        for name in ("done", "since"):
+            row = row | {name: {_moved(key, moves): value for key, value in row.get(name, {}).items()}}
+        for name in ("undo", "told"):
+            row = row | {name: [_moved(key, moves) for key in row.get(name, ())]}
         for option in fields(cls):
             value, now = row.get(option.name), getattr(run, option.name)
             if isinstance(now, set) and isinstance(value, list):

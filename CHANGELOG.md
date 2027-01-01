@@ -3,6 +3,17 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.4
+
+- **Leveling guide:** talking to Alva and taking the waypoint next to her is now the first step
+  of Jungle Ruins, before Mighty Silverfist. It was in Infested Barrens. Your ticks are kept.
+- **Alt leveling** leaves out The Molten Vault and the steps around it. Only your first
+  character needs the Forgemaster's Bench.
+- In Aggorat, the Sacrificial Altar can be at the top left or the top right of the map, and the way
+  to The Black Chambers is at the top.
+- Act IV names the island to sail to next: Whakapanu Island first, and the Abandoned Prison after
+  Shrike Island.
+
 ## 0.9.3
 
 - New key: **Ctrl+B** skips a step of the **leveling guide** that you won't do. In the two

@@ -447,6 +447,7 @@ def _zone(step: know.Step) -> str:
 
 def _notes(run: know.Run, step: know.Step) -> str:
     notes = ["not needed" if run.spare(step) else "optional"] if step.optional else []
+    notes += [] if not step.main else ["not needed"] if run.spare(step) else ["first character"]
     notes += ["league"] if step.league else []
     notes += ["skipped"] if run.done.get(step.key) == know.SKIPPED else []
     return "".join(f" ({note})" for note in notes)
@@ -543,7 +544,7 @@ class LevelingPages:
             steps = [step for step in section.steps if (settings.level_league or not step.league)
                      and (settings.level_extra == "color" or not run.spare(step))
                      and not (self.hide_done and run.got(step))]  # fmt: skip
-            if not steps and self.hide_done:
+            if not steps:
                 continue
             box = QFrame()
             here = place == run.here and not run.over

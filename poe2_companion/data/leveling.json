@@ -1689,6 +1689,14 @@
    "cue": "Explorer camps. The jungle's explorer camps are no longer just vendors. Talk to the explorers \u2014 they point you toward the next area, and the destination is revealed on your minimap. Cuts most of the wandering out of the act.",
    "steps": [
     {
+     "text": "Find/talk [b]Alva[/b], take WP near her",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
+    },
+    {
      "text": "Kill [b]Mighty Silverfist[/b]",
      "reward": "+2 passive points",
      "permanent": "points",
@@ -1780,14 +1788,6 @@
    "levels": "31\u201332",
    "cue": "",
    "steps": [
-    {
-     "text": "Find/talk [b]Alva[/b], take WP near her",
-     "on": {
-      "talk": [
-       "Alva"
-      ]
-     }
-    },
     {
      "text": "Troubled Camp ([b]Sebastian Carroway[/b])",
      "reward": "Guaranteed Rare Boots",
@@ -2114,6 +2114,7 @@
     },
     {
      "text": "Find [b]The Molten Vault[/b] \u2192 take WP \u2192 return",
+     "main": true,
      "on": {
       "visit": [
        "G3_9"
@@ -2126,7 +2127,8 @@
      "optional": true
     },
     {
-     "text": "TP to [b]The Molten Vault[/b] (1st char) or town",
+     "text": "TP to [b]The Molten Vault[/b]",
+     "main": true,
      "on": {
       "enter": [
        "G3_9",
@@ -2144,7 +2146,8 @@
    "cue": "",
    "steps": [
     {
-     "text": "(1st char) Kill [b]Mektul, the Forgemaster[/b]",
+     "text": "Kill [b]Mektul, the Forgemaster[/b]",
+     "main": true,
      "reward": "Forgemaster's Bench, Uncut Skill Gem Lv10, Artificer's Orb",
      "on": {
       "fight": [
@@ -2153,7 +2156,8 @@
      }
     },
     {
-     "text": "TP back to town"
+     "text": "TP back to town",
+     "main": true
     }
    ]
   },
@@ -2166,6 +2170,7 @@
    "steps": [
     {
      "text": "Talk to [b]Oswald[/b]",
+     "main": true,
      "on": {
       "talk": [
        "Oswald"
@@ -2322,14 +2327,14 @@
    "cue": "",
    "steps": [
     {
-     "text": "Find [b]Sacrificial Altar[/b] (top right of map)"
+     "text": "Find [b]Sacrificial Altar[/b] (top left or top right of map)"
     },
     {
      "text": "Place [b]Sacrificial Heart[/b] \u2192 stab with Dagger",
      "reward": "+2 passive points",
      "permanent": "points",
      "short": "+2 passive points",
-     "how": "Put the Sacrificial Heart on the altar at the top right of the map, then stab it.",
+     "how": "Put the Sacrificial Heart on the altar at the top left or top right of the map, then stab it.",
      "where": "Aggorat",
      "area": "G3_16"
     },
@@ -2339,7 +2344,7 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Black Chambers[/b] (top left of map)",
+     "text": "Enter [b]The Black Chambers[/b] (top of map)",
      "on": {
       "enter": [
        "G3_17"
@@ -2443,7 +2448,7 @@
      }
     },
     {
-     "text": "Give the [b]Boat Charter[/b] to [b]Makoru[/b] on ship, choose destination",
+     "text": "Give the [b]Boat Charter[/b] to [b]Makoru[/b] on ship, sail to [b]Whakapanu Island[/b]",
      "on": {
       "enter": [
        "G4_3_1",
@@ -2559,7 +2564,7 @@
      "reward": "Fragment"
     },
     {
-     "text": "Talk to [b]Hooded One[/b], TP, sail next",
+     "text": "Talk to [b]Hooded One[/b], TP, sail to [b]Abandoned Prison[/b]",
      "on": {
       "talk": [
        "The Hooded One"

@@ -237,6 +237,28 @@ class RunTests(unittest.TestCase):
         visit(run, "G1_12")
         self.assertEqual(run.to_fetch()[0].where, "Freythorn")
 
+    def test_alts_leave_out_the_molten_vault(self):
+        vault = next(i for i, section in enumerate(know.route()) if section.title == "The Molten Vault")
+        runs = [Run(here=vault - 1, been={vault - 1}, closed=set(range(vault - 1)), alt=alt) for alt in (False, True)]
+        for run in runs:
+            run.take(Event("area", 0.0, "G3_8"))
+            run.take(Event("area", 300.0, "G3_11"))
+            run.take(Event("area", 310.0, "G3_8"))
+        main, alt = ([step.plain for step in run.left(extra=False)] for run in runs)
+        self.assertIn("Find The Molten Vault → take WP → return", main)
+        self.assertFalse([step for step in alt if "Vault" in step])
+        self.assertEqual([run.then().title for run in runs], ["The Molten Vault", "Ziggurat Encampment"])
+        main, alt = runs
+        alt.take(Event("area", 600.0, "G3_town"))
+        self.assertEqual([step.plain for step in alt.left(extra=False)], ["TP to Apex of Filth"])
+        alt.take(Event("area", 700.0, "G3_11"))
+        self.assertEqual((alt.section.title, alt.then().title), ("Apex of Filth", "Ziggurat Encampment"))
+        self.assertIn(vault - 1, alt.closed)
+        main.take(Event("area", 600.0, "G3_9"))
+        self.assertEqual(main.section.title, "The Drowned City")  # maybe only for the waypoint
+        main.wait(700.0)
+        self.assertEqual(main.section.title, "The Molten Vault")
+
     def test_alts_can_leave_out_optional_steps(self):
         run = Run()
         visit(run, "G1_1", "G1_town", "G1_2")
@@ -252,6 +274,21 @@ class RunTests(unittest.TestCase):
         run = Run()
         visit(run, "G1_1", know.END, "MapSteamingSprings")
         self.assertTrue(run.over)
+
+
+class MovedStepTests(unittest.TestCase):
+    """Progress from before a step moved in the route keeps its ticks."""
+
+    def test_every_tick_stays_with_its_step(self):
+        before = {"46.0": "43.0", "43.0": "43.1", "43.1": "43.2", "43.2": "43.3", "46.1": "46.0", "46.3": "46.2"}
+        for old, new in (before | {"45.0": "45.0", "47.3": "47.3"}).items():
+            row = Run(here=43, been={43}, done={old: "you"}, undo={old}, since={old: 1.0}, told={old}).saved()
+            del row["moves"]
+            run = Run.read(row)
+            self.assertEqual((run.done, run.undo, run.since, run.told), ({new: "you"}, {new}, {new: 1.0}, {new}))
+            self.assertEqual(Run.read(run.saved()), run)
+        self.assertIn("Alva", know.steps()["43.0"].plain)
+        self.assertIn("Silverfist", know.steps()["43.1"].plain)
 
 
 class JournalTests(unittest.TestCase):
