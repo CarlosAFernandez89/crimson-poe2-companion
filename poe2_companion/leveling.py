@@ -458,6 +458,14 @@ class Run:
             return []
         return [step for step in self.left(league, place=place) if step.optional and step.reward]
 
+    def ticks_itself(self, step: Step) -> bool:
+        """Whether the log will say that it's done. Conversations you click through aren't in there."""
+        if step.permanent:
+            return self.sure(step)
+        if "fight" in step.on:
+            return self.voices or "clear" in step.on
+        return bool({"enter", "visit", "clear"} & set(step.on)) or step.plain.startswith(("TP to town", "TP back to town"))
+
     def then(self) -> Section | None:
         """The section after this one. Ones that wait for a skipped section come after it."""
         sections = route()

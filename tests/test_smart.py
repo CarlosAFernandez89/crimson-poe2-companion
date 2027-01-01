@@ -240,6 +240,9 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(Settings.load(path).hotkey, "Alt+D")
             path.write_text('{"next_key": "Alt+N", "version": 2}', "utf-8")
             self.assertEqual(Settings.load(path).next_key, "Ctrl+N")
+            self.assertEqual(Settings.load(path).back_key, "Ctrl+M")
+            path.write_text('{"commands": [["ctrl+m", "/hideout"]], "version": 3}', "utf-8")
+            self.assertEqual(Settings.load(path).back_key, "Ctrl+B")
 
 
 class PriceTextTests(unittest.TestCase):

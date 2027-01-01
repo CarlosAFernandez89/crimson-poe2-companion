@@ -43,6 +43,8 @@ class LevelingGuide(QObject):
         self.active = False  # the overlay has something to show. Also read by the hotkey's thread
         self.viewed = ""  # the character in the guides window, or empty for the one being played
         self.alarm: list[know.Step] = []
+        self.pressed: set[str] = set()  # steps ticked with the key
+        self.pressed_in = -1  # and the section that was in
         self._news.connect(self._take)
         self.clock = QTimer(self, interval=5000)
         self.clock.timeout.connect(self._check)
@@ -162,13 +164,26 @@ class LevelingGuide(QObject):
         asked = [step for step in self.alarm if not run.sure(step) and step.key not in run.done]
         left = self.left()
         needed = [step for step in left if not run.spare(step)]
-        question = self.question()
-        if run.hunting:
-            choice = run.to_fetch()[:1]
-        else:
-            choice = asked[:1] or ([question] if question else []) or needed[:1] or left[:1]
+        choice = run.to_fetch()[:1] if run.hunting else asked[:1] or needed[:1] or left[:1]
         if choice:
+            if self.pressed_in != run.here:
+                self.pressed, self.pressed_in = set(), run.here
+            self.pressed.add(choice[0].key)
             self.set_step(run, choice[0].key, True)
+
+    def last_step(self) -> str:
+        """The step to go back to: the last one ticked here, or ticked with the key while here."""
+        run = self.run
+        shown = {step.key for step in run.section.steps if (self.settings.level_league or not step.league)
+                 and (self.settings.level_extra == "color" or not run.spare(step))}  # fmt: skip
+        if self.pressed_in == run.here:
+            shown |= self.pressed
+        return next((key for key in reversed(run.done) if key in shown), "")
+
+    def undo_step(self) -> None:
+        key = self.last_step()
+        if key:
+            self.set_step(self.run, key, False)
 
     def set_step(self, run: know.Run, key: str, on: bool) -> None:
         if on:
@@ -260,8 +275,15 @@ class LevelingOverlay(OnGame):
             shown = left[: min(last, SHOWN + 2)]
         for step in shown:
             self._add_step(run, step, step is now)
+            if step is now:
+                key, itself = settings.next_key, run.ticks_itself(step)
+                hint = f"Ticks itself, or press {key}" if itself else f"Press {key} when it's done"
+                self.column.addWidget(label(hint, "small" if itself else "gold"))
+                self.column.addSpacing(px(4))
         if not shown:
             self.column.addWidget(label("Nothing left here.", "muted"))
+        if self.guide.last_step():
+            self.column.addWidget(label(f"{settings.back_key} goes back a step", "small"))
         if settings.level_cues and section.cue and not away:
             self.column.addSpacing(px(4))
             self.column.addWidget(label(section.cue, "small"))
@@ -273,9 +295,8 @@ class LevelingOverlay(OnGame):
             self.column.addWidget(label(f"Not collected: {step.short.lstrip('+')} from {step.where}", "late"))
         question = self.guide.question()
         if question:
-            self.column.addWidget(label(f"Did you get {question.short} in {question.where}?", "gold"))
-        key = settings.next_key
-        self.column.addWidget(label(f"{key} if you did" if question else f"{key} ticks the next step", "small"))
+            self.column.addWidget(label(f"Did you get {question.short} in {question.where}? "
+                                        f"Tick it in the guide, {settings.guide_key}.", "small"))  # fmt: skip
         then = run.then()
         if then and not settings.level_all:
             self.column.addWidget(label(f"Then: {then.title}", "small"))

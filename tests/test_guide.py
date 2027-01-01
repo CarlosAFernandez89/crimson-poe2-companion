@@ -121,6 +121,21 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual([progress.finish_map() for _ in range(5)], [False] * 4 + [True])
         self.assertEqual((progress.map, progress.uses_left()), (1, 4))
 
+    def test_undo_step(self):
+        progress = guide.Progress()
+        progress.tablets[1].bought = True
+        uses = progress.uses_left()
+        for _ in range(len(guide.STEPS) + 1):
+            progress.next_step()
+        self.assertEqual((progress.map, progress.uses_left()), (2, uses - 1))
+        progress.undo_step()
+        self.assertEqual((progress.map, len(progress.done), progress.uses_left()), (1, len(guide.STEPS), uses))
+        for left in reversed(range(len(guide.STEPS))):
+            progress.undo_step()
+            self.assertEqual(len(progress.done), left)
+        progress.undo_step()
+        self.assertEqual((progress.map, progress.done), (1, set()))
+
     def test_saved_and_read_back(self):
         progress = guide.Progress.load(self.path)
         progress.choose("belts")

@@ -174,10 +174,14 @@ zone you're in and goes away once you reach maps. It follows the game's own log 
 - **Bosses** aren't logged when they die. One in a side area, such as the Tomb of the Consort,
   counts once you leave after the fight. Other steps without an event are ticked when you
   finish the zone.
-- **Resistances, spirit, life and mana** aren't logged, so it asks. **Ctrl+N** says you
-  have it, and otherwise ticks the next step.
+- **Resistances, spirit, life and mana** aren't logged, so it asks. You answer in the
+  guide, or with **Ctrl+N** while the warning about it is on screen.
 - **Conversations** tick themselves if the game's option to output dialogue to chat is on.
-  With it on, the guide also knows whether you met a side area's boss.
+  With it on, the guide also knows whether you met a side area's boss. The game doesn't log
+  conversations you click through.
+- **Ctrl+N** ticks the highlighted step and moves to the next one, for everything the game
+  doesn't log. The overlay says under the step whether it needs the key or ticks itself.
+- **Ctrl+M** goes back a step: it takes back the last tick in the zone you're in.
 
 If you leave a zone without a permanent reward, a warning shows up a minute later. **Check
 for missing rewards** in the guide lists what a character lacks and how to get it, and
@@ -211,7 +215,8 @@ Progress is kept in `%LOCALAPPDATA%\poe2-companion\leveling.json`. The steps com
 - **Ritual types:** the hazards, and which uniques each type favors.
 
 **Pin checklist** leaves the steps on the game while you play. Clicks go through it,
-and **Ctrl+N** ticks the next step. After the last one it starts the next map. The
+and **Ctrl+N** ticks the next step. After the last one it starts the next map.
+**Ctrl+M** goes back a step, in case you pressed it by mistake. The
 settings can make it clickable instead, and then you can also drag it.
 
 Your ticks and tablets are kept in `%LOCALAPPDATA%\poe2-companion\ritual-guide.json`.

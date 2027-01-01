@@ -3,6 +3,15 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.2
+
+- The **leveling guide** shows under the highlighted step whether it ticks itself or needs
+  **Ctrl+N**. The game doesn't log conversations you click through, for example.
+- **Ctrl+N** always moves to the next step. Before, an open question about an earlier reward
+  took the key. You answer those in the guide, under **Rewards**.
+- New key: **Ctrl+M** goes back a step, in the leveling guide and the Ritual checklist. You can
+  change it in the settings.
+
 ## 0.9.1
 
 - The **leveling guide** follows you in any order. Each step now waits for its own event in the
