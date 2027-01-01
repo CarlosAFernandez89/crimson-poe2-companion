@@ -30,8 +30,14 @@ Answers carry the request's `id`.
   `"want":["rarity suffix"]`. Also: `base` (the price of a base, in Exalted Orbs), `effort` (what
   a click is worth), `prices`, `without` (materials not to use), `threads`, `runs` and `seconds`
   for the check.
+  `"from":{"rare":true,"mods":[{"mod":14,"tier":1,"fractured":true},{"side":"prefix"}]}` plans from an
+  item you already have. The costs are then from that item, and `from` in the answer says what it's worth.
+  `crafting.read_item()` makes this from the text the game copies.
 - `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
-  says what to do with that item, using the last solved craft.
+  lists every way on from that item in the last solved craft, the cheapest first: its cost, each
+  outcome with its chance, and `left`, what finishing costs on average if you use it now.
+  `"have"` takes an item the way answers describe it, so an outcome can be asked about next.
+  `"fresh":true` asks about a white base, and `"ways"` limits the list (12).
 - `{"cmd":"stop"}` stops solving. A new `solve` does too.
 
 ## What it assumes

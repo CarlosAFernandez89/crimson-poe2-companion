@@ -11,6 +11,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import itemparser
+
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data" / "crafting.json"
 ENGINE = HERE / "bin" / ("craft.exe" if os.name == "nt" else "craft")
@@ -65,6 +67,160 @@ class Engine:
 
     def __exit__(self, *_) -> None:
         self.close()
+
+
+# ------------------------------------------------------- an item from the game
+
+_RANGE = r"(-?[\d.]+)(?:\(([^()]*)\))?"
+_PAGES = {
+    "Amulet": "Amulets", "Belt": "Belts", "Body Armour": "Body_Armours", "Boots": "Boots", "Bow": "Bows", "Buckler": "Bucklers",
+    "Charm": "Charms", "Claw": "Claws", "CrestShield": "Crest_Shields", "Crossbow": "Crossbows", "Dagger": "Daggers", "Flail": "Flails",
+    "Focus": "Foci", "Gloves": "Gloves", "Helmet": "Helmets", "One Hand Axe": "One_Hand_Axes", "One Hand Mace": "One_Hand_Maces",
+    "One Hand Sword": "One_Hand_Swords", "Warstaff": "Quarterstaves", "Quiver": "Quivers", "Ring": "Rings", "Sceptre": "Sceptres",
+    "Spear": "Spears", "Staff": "Staves", "Talisman": "Talismans", "Targe": "Targes", "Shield": "Tower_Shields", "TrapTool": "Traps",
+    "Two Hand Axe": "Two_Hand_Axes", "Two Hand Mace": "Two_Hand_Maces", "Two Hand Sword": "Two_Hand_Swords", "Wand": "Wands",
+}  # fmt: skip
+_LOCKED = {"corrupted", "twice corrupted", "mirrored", "sanctified"}
+
+
+def page_of(item: itemparser.Item) -> str | None:
+    """Which of our item types an item is."""
+    pages = load()["items"]
+    for name in (item.base, item.base.split(" ")[-1]):
+        if name in pages:  # Ruby, Time-Lost Ruby
+            return name
+    if "Flask" in item.base:
+        return "Life_Flasks" if "Life" in item.base else "Mana_Flasks"
+    page = _PAGES.get(item.category or "")
+    if page in pages or not page:
+        return page
+    parts = [short for name, short in (("armour", "str"), ("evasion", "dex"), ("energy_shield", "int")) if item.props.get(name)]
+    page = "_".join([page, *parts])
+    return page if page in pages else None
+
+
+@functools.cache
+def _patterns(page: str) -> dict[str, list[tuple[int, int, list[tuple[float, float]]]]]:
+    """Every tier's possible numbers, by the words around them."""
+    out: dict[str, list] = {}
+    for index, mod in enumerate(load()["items"][page]["mods"]):
+        for tier, entry in enumerate(mod["tiers"], 1):
+            numbers = []
+            for found in _NUMBER.findall(entry[1]):
+                ends = re.fullmatch(r"\((-?[\d.]+)-(-?[\d.]+)\)", found)
+                ends = [float(end) for end in ends.groups()] if ends else [float(found)] * 2
+                numbers.append((min(ends), max(ends)))
+            out.setdefault(_words(series(entry[1])), []).append((index, tier, numbers))
+    return out
+
+
+def _words(text: str) -> str:
+    return " ".join(text.replace("+", "").replace("-#", "#").lower().split())
+
+
+def _find(page: str, lines: list[str], side: int | None, kind: str, tier: int | None) -> tuple[int, int, bool] | None:
+    """The modifier and tier that a line from the game shows, and whether its numbers fit that tier."""
+    text, shown = "\n".join(lines).removesuffix(itemparser.UNSCALABLE), []
+
+    def number(match: re.Match) -> str:
+        ends = re.fullmatch(r"(-?[\d.]+)-(-?[\d.]+)", match[2] or "")
+        # The range in brackets is the tier's own, also when quality has raised the number before it
+        shown.append(sum(map(float, ends.groups())) / 2 if ends else abs(float(match[1])))
+        return "#"
+
+    words = _words(re.sub(_RANGE, number, text))
+    best = None
+    mods = load()["items"][page]["mods"]
+    for index, number_, ranges in _patterns(page).get(words, ()):
+        mod = mods[index]
+        if (side is not None and mod["side"] != side) or len(ranges) != len(shown):
+            continue
+        if mod.get("desecrated") and kind not in ("desecrated", "fractured", "explicit"):
+            continue
+        off = sum(max(0, low - 0.051 - x, x - high - 0.051) / max(1, high) for x, (low, high) in zip(shown, ranges))
+        rank = (round(off, 6), bool(mod.get("desecrated")) != (kind == "desecrated"), bool(mod.get("only")) and kind != "crafted", tier is not None and number_ != tier)
+        if best is None or rank < best[0]:
+            best = rank, index, number_
+    return (best[1], best[2], best[0][0] == 0) if best else None
+
+
+def read_item(text: str) -> dict:
+    """An item copied in the game (Ctrl+C, or better Ctrl+Alt+C), ready for the solver and for JSON.
+
+    {"item": "Rings", "base": "Gold Ring", "rarity": "Rare", "level": 82, "mods": [
+        {"mod": 14, "tier": 2, "side": "suffix", "text": "...", "fractured": true}], "unread": []}
+    A modifier we don't know has no "mod". "unsure" marks one whose numbers fit no tier.
+    """
+    try:
+        found = itemparser.parse_item(text)
+    except itemparser.NotAnItem as error:
+        raise CraftError(str(error)) from None
+    page = page_of(found)
+    if not page:
+        raise CraftError(f"The planner doesn't know how to craft this kind of item: {found.base}")
+    if found.rarity not in ("Normal", "Magic", "Rare"):
+        raise CraftError(f"A {found.rarity.lower()} item can't be crafted this way")
+    if locked := sorted(_LOCKED & found.flags):
+        raise CraftError(f"This item is {locked[0]}, so it can't be changed any more")
+    if found.unidentified:
+        raise CraftError("Identify the item first")
+    if re.search(r"(Prefix|Suffix) Modifiers? allowed", text):
+        raise CraftError("This base changes how many modifiers fit, which the planner can't work with yet")
+    out = {"item": page, "type": load()["items"][page]["name"], "name": found.name, "base": found.base, "rarity": found.rarity,
+           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "mods": [], "unread": []}  # fmt: skip
+
+    def add(lines: list[str], side: int | None, kind: str, tier: int | None) -> bool:
+        hit = _find(page, lines, side, kind, tier)
+        if not hit and side is None:
+            return False
+        entry: dict = {"text": "\n".join(lines)}
+        if hit:
+            entry |= {"mod": hit[0], "tier": hit[1]} | ({} if hit[2] else {"unsure": True})
+            side = load()["items"][page]["mods"][hit[0]]["side"]
+        else:
+            out["unread"].append(entry["text"])
+        entry["side"] = "suffix" if side else "prefix"
+        if kind in ("fractured", "desecrated", "crafted"):
+            entry[kind] = True
+        out["mods"].append(entry)
+        return True
+
+    for section in re.split(r"(?m)^--------\s*$", text.replace("\u200b", ""))[1:]:
+        lines = [line.strip() for line in section.splitlines() if line.strip()]
+        if out["detailed"]:
+            blocks: list[tuple[str, list[str]]] = []
+            for line in lines:
+                if line.startswith("{") and line.endswith("}"):
+                    blocks.append((line, []))
+                elif blocks and not line.startswith("("):
+                    blocks[-1][1].append(line)
+            for header, body in blocks:
+                kind, affix, tier, _ = itemparser._parse_header(header)
+                if affix and body:
+                    marks = {mark for line in body for ending, mark in itemparser.LINE_SUFFIXES.items() if line.endswith(ending)}
+                    add([itemparser._strip_suffix(line) for line in body], int(affix == "suffix"), kind if kind != "explicit" or not marks else marks.pop(), tier)
+            continue
+        at = 0
+        while at < len(lines):
+            kind = next((mark for ending, mark in itemparser.LINE_SUFFIXES.items() if lines[at].endswith(ending)), "explicit")
+            if kind in ("implicit", "enchant", "rune"):
+                at += 1
+                continue
+            rest = [itemparser._strip_suffix(line) for line in lines[at : at + 3]]
+            at += next((size for size in (3, 2, 1) if len(rest) >= size and add(rest[:size], None, kind, None)), 0) or 1
+    if not out["detailed"]:
+        out["unread"] += found.unknown
+    if len(out["mods"]) < len(out["unread"]) or (found.rarity != "Normal" and not out["mods"]):
+        raise CraftError("Couldn't read this item's modifiers. Copy it again with Ctrl+Alt+C")
+    return out
+
+
+def start_from(read: dict) -> dict:
+    """What the solver needs to know of an item that read_item() has read."""
+    if read["rarity"] == "Normal":
+        return {}
+    keep = ("mod", "tier", "side", "fractured", "desecrated", "crafted")
+    return {"from": {"rare": read["rarity"] == "Rare", "mods": [{key: mod[key] for key in keep if key in mod} for mod in read["mods"]]}}
 
 
 # ---------------------------------------------------------------- in words
@@ -127,7 +283,10 @@ def report(plan: dict) -> str:
         out.append(f"Nobody has measured how often these roll, so this is a guess: {names(item, plan['guessed'])}")
     if plan["borrowed"]:
         out.append(f"Odds taken from similar items: {names(item, plan['borrowed'])}")
-    out += ["", f"Start: {plan['start']} on a white base."]
+    if mine := plan.get("from"):
+        verdict = "isn't worth finishing, so start over" if mine["do"] == "start_over" else f"finishes {odds(mine['finish'])} before you'd start over"
+        out.append(f"Your item ({have(item, mine['have'])}) {verdict}.")
+    out += ["", f"{'New base' if mine else 'Start'}: {plan['start']} on a white base."]
     for number, stage in enumerate(plan["stages"], 1):
         if not stage["moves"]:
             out.append(f"{number}. Finished.")
@@ -147,16 +306,28 @@ def report(plan: dict) -> str:
     return "\n".join(out)
 
 
-def report_next(item: str, answer: dict) -> str:
+def change(item: str, before: dict, after: dict) -> str:
+    """What is different about an item after a step."""
+    good, now = set(before["good"]), set(after["good"])
+    parts = [f"adds {names(item, sorted(now - good))}"] * bool(now - good) + [f"loses {names(item, sorted(good - now))}"] * bool(good - now)
+    return " and ".join(parts) or "no wanted change"
+
+
+def report_next(item: str, answer: dict, most: int = 4) -> str:
     """What to do with one item, as text."""
     out = [f"You have a {have(item, answer['have'])}."]
     if answer["do"] == "done":
         return out[0] + " It's finished."
     if answer["do"] == "start_over":
-        return out[0] + " Start over with a new base."
-    out.append(f"Use {materials(answer['move'])} ({price(answer['move']['cost'])}). From here it costs about {price(answer['left'])} more.")
-    for one in answer["odds"]:
-        what = [f"adds {names(item, one['gain'])}"] * bool(one["gain"]) + [f"loses {names(item, one['lose'])}"] * bool(one["lose"])
-        then = {"done": "finished", "start_over": "start over", "use": materials(one["move"]) if "move" in one else ""}[one["then"]]
-        out.append(f"  {odds(one['chance']):>10}  {' and '.join(what) or 'no wanted change'}, then {then}")
+        out.append(f"Start over with a new base, {price(answer['left'])} from the finished item on average. Other ways:")
+    for number, way in enumerate(answer["ways"][:most]):
+        best = " (best)" if number == 0 and answer["do"] == "use" else ""
+        out.append(f"{materials(way['move'])}: {price(way['move']['cost'])} now, {price(way['left'])} to finish on average{best}")
+        chances: dict[str, float] = {}
+        for one in way["outcomes"]:
+            what = change(item, answer["have"], one["item"])
+            chances[what] = chances.get(what, 0) + one["chance"]
+        if way["ruined"] > 0.0005:
+            chances["ruined"] = way["ruined"]
+        out += [f"  {odds(chance):>10}  {what}" for what, chance in sorted(chances.items(), key=lambda pair: -pair[1])]
     return "\n".join(out)

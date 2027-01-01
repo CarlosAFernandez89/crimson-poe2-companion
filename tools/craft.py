@@ -3,10 +3,13 @@
     python tools/craft.py items
     python tools/craft.py mods Rings
     python tools/craft.py solve Rings "cold damage to attacks:2" "rarity suffix" --level 75
+    python tools/craft.py read ring.txt
+    python tools/craft.py solve --from ring.txt "cold damage to attacks:2" "rarity suffix"
     python tools/craft.py next Rings "cold damage to attacks:2" "rarity suffix" --have 23:1 --have 14:3 --blue
 
 A wanted modifier is its number from "mods", or words from its text. ":2" accepts tier 2 or better.
 --json prints the solver's whole answer.
+ring.txt is an item copied in the game with Ctrl+Alt+C. "-" reads it from the keyboard or a pipe.
 """
 
 import argparse
@@ -28,12 +31,17 @@ def item_id(name: str) -> str:
     return hits[0]
 
 
+def read(name: str) -> dict:
+    return crafting.read_item(sys.stdin.read() if name == "-" else Path(name).read_text("utf-8"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("items", "mods", "solve", "next"))
+    parser.add_argument("command", choices=("items", "mods", "read", "solve", "next"))
     parser.add_argument("item", nargs="?")
     parser.add_argument("want", nargs="*")
-    parser.add_argument("--level", type=int, default=82, help="item level (82)")
+    parser.add_argument("--from", dest="start", metavar="FILE", help="plan from an item copied in the game")
+    parser.add_argument("--level", type=int, help="item level (82, or the copied item's)")
     parser.add_argument("--base", type=float, default=5, help="what a white base costs, in Exalted Orbs (5)")
     parser.add_argument("--effort", type=float, default=2, help="what a click is worth to you, in Exalted Orbs (2)")
     parser.add_argument("--without", action="append", default=[], metavar="MATERIAL", help="never use this material")
@@ -47,7 +55,13 @@ def main() -> int:
         if o.command == "items":
             print("\n".join(f"{key:24} {item['name']}" for key, item in data["items"].items()))
             return 0
-        item = item_id(o.item or "")
+        if o.command == "read":
+            print(json.dumps(read(o.item or "-"), indent=2))
+            return 0
+        mine = read(o.start) if o.start else None
+        if mine and o.item:
+            o.want.insert(0, o.item)
+        item = mine["item"] if mine else item_id(o.item or "")
         if o.command == "mods":
             for index, mod in enumerate(data["items"][item]["mods"]):
                 best = mod["tiers"][0]
@@ -55,16 +69,16 @@ def main() -> int:
                 print(f"{index:3}  {'suffix' if mod['side'] else 'prefix'}  {crafting.one_line(best[1])}  ({kind})")
             return 0
         with crafting.Engine() as engine:
-            plan = engine.ask(cmd="solve", item=item, want=o.want, level=o.level, base=o.base, effort=o.effort, without=o.without,
-                              prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)})
+            plan = engine.ask(cmd="solve", item=item, want=o.want, level=o.level or (mine["level"] if mine else 82), base=o.base, effort=o.effort, without=o.without,
+                              prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)}, **(crafting.start_from(mine) if mine else {}))
             if o.command == "solve":
                 print(json.dumps(plan) if o.json else crafting.report(plan))
                 return 0
-            mods = []
+            mods = crafting.start_from(mine).get("from", {}).get("mods", []) if mine else []
             for text in o.have:
                 mod, tier, *marks = text.split(":")
                 mods.append({"mod": int(mod), "tier": int(tier)} | dict.fromkeys(marks, True))
-            answer = engine.ask(cmd="next", rare=not o.blue, mods=mods)
+            answer = engine.ask(cmd="next", rare=mine["rarity"] == "Rare" if mine else not o.blue, mods=mods)
             print(json.dumps(answer) if o.json else crafting.report_next(item, answer))
     except crafting.CraftError as error:
         print(error, file=sys.stderr)

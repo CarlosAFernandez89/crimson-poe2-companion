@@ -33,6 +33,7 @@ struct Solver {
     std::vector<uint64_t> seen;
     std::vector<uint32_t> rank;
     int start = 0;  // which of the model's starts is best
+    const State* given = nullptr;  // the item the player already has
     size_t n = 0;
     // Moves of item s are moveAt[s] .. moveAt[s + 1], their outcomes outAt[k] .. outAt[k + 1]
     std::vector<uint32_t> moveAt, outAt;
@@ -88,6 +89,7 @@ struct Solver {
         auto claim = [&](uint32_t k) { uint64_t bit = 1ull << (k & 63); auto& w = bits[k >> 6]; return !(w.load(std::memory_order_relaxed) & bit) && !(w.fetch_or(bit) & bit); };
         auto add = [&](const State& s) { uint32_t k = key(s); if (claim(k)) front.push_back(k); };
         add(State{});
+        if (given) add(*given);
         for (auto& s : m.starts) for (auto& o : s.d) add(o.s);
         while (!front.empty()) {
             check();
@@ -331,6 +333,7 @@ struct Solver {
         std::vector<uint32_t> items;
         auto at = [&](uint32_t s) { if (local[s] < 0) { local[s] = (int32_t)items.size(); items.push_back(s); } return local[s]; };
         for (auto& o : m.starts[start].d) at((uint32_t)find(o.s));
+        if (given) at((uint32_t)find(*given));
         for (size_t i = 0; i < items.size(); i++) if (int32_t k = policy[items[i]]; k >= 0) for (uint32_t o = outAt[k]; o < outAt[k + 1]; o++) at(to[o]);
         std::vector<std::vector<std::pair<uint32_t, double>>> in(items.size());
         std::vector<double> first(items.size(), 0), stay(items.size(), 0), u(items.size(), 0);
@@ -349,10 +352,21 @@ struct Solver {
             c.self.push_back(1 / (1 - stay[i]));
         }
         settle(c, first, u, 1e-11);
-        double lost = 0;
-        for (size_t j = 0; j < items.size(); j++) if (int32_t k = policy[items[j]]; k == -1) lost += u[j]; else if (k >= 0) lost += u[j] * ruined[k];
-        bases = 1 / (1 - lost);
+        auto lost = [&] {
+            double sum = 0;
+            for (size_t j = 0; j < items.size(); j++) if (int32_t k = policy[items[j]]; k == -1) sum += u[j]; else if (k >= 0) sum += u[j] * ruined[k];
+            return sum;
+        };
+        bases = 1 / (1 - lost());
         visits.assign(n, 0);
-        for (size_t j = 0; j < items.size(); j++) visits[items[j]] = u[j] * bases;
+        if (given) {  // that item first, and new bases only if it fails
+            auto fromBase = u;
+            first.assign(items.size(), 0);
+            first[local[find(*given)]] = 1;
+            u.assign(items.size(), 0);
+            settle(c, first, u, 1e-11);
+            bases *= lost();
+            for (size_t j = 0; j < items.size(); j++) visits[items[j]] = u[j] + fromBase[j] * bases;
+        } else for (size_t j = 0; j < items.size(); j++) visits[items[j]] = u[j] * bases;
     }
 };

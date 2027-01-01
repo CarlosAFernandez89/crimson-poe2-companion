@@ -1,6 +1,7 @@
 """The crafting planner: its data, and the solver against its own simulation."""
 
 import sys
+import re
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,29 @@ RING = dict(
         "Swift Alloy": 5.71, "Fracturing Orb": 1210, "Auric Gold": 633, "Eternal Gold": 2210,
     },
 )  # fmt: skip
+
+
+BOOTS = """Item Class: Boots
+Rarity: Rare
+Foe Trail
+Embossed Boots
+--------
+Evasion Rating: 31 (augmented)
+--------
+Requires: Level 60
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Vigorous" (Tier: 2) \u2014 Life }
++131(120-139) to maximum Life
+{ Desecrated Prefix Modifier "Mosquito's" (Tier: 5) }
+12(6-13)% increased Evasion Rating (desecrated)
++10(8-13) to Stun Threshold (desecrated)
+{ Fractured Suffix Modifier "of the Volcano" (Tier: 2) \u2014 Elemental, Fire, Resistance }
++37(36-40)% to Fire Resistance (fractured)
+--------
+Fractured Item
+"""
 
 
 class Data(unittest.TestCase):
@@ -86,8 +110,35 @@ class Solver(unittest.TestCase):
         self.assertEqual(done["do"], "done")
         blue = self.engine.ask(cmd="next", rare=False, mods=[{"mod": 12, "tier": 1}])
         self.assertEqual(blue["do"], "use")
-        self.assertAlmostEqual(sum(one["chance"] for one in blue["odds"]) + blue["ruined"], 1, places=4)
-        self.assertIn("You have a blue with", crafting.report_next("Boots_dex", blue))
+        self.assertGreater(len(blue["ways"]), 3)
+        self.assertAlmostEqual(blue["ways"][0]["left"], blue["left"], delta=blue["left"] * 1e-3)
+        for way in blue["ways"]:
+            self.assertGreaterEqual(way["left"], blue["left"] * 0.999)
+            self.assertAlmostEqual(sum(one["chance"] for one in way["outcomes"]) + way["ruined"], 1, places=4)
+        self.assertIn("(best)", crafting.report_next("Boots_dex", blue))
+
+    def test_an_outcome_can_be_asked_about(self):
+        self.engine.ask(cmd="solve", item="Boots_dex", want=["12:1", "5:3", "1:3"])
+        at = self.engine.ask(cmd="next", fresh=True)
+        for _ in range(12):
+            if not at["ways"]:
+                break
+            for one in at["ways"][0]["outcomes"][:3]:
+                self.assertEqual(self.engine.ask(cmd="next", have=one["item"])["left"], one["left"])
+            at = self.engine.ask(cmd="next", have=min(at["ways"][0]["outcomes"], key=lambda one: one["left"])["item"])
+        self.assertEqual(at["do"], "done")
+
+    def test_from_an_item_you_have(self):
+        want = [[14, 2], [1, 3], [5, 3]]
+        fresh = self.engine.ask(cmd="solve", item="Boots_dex", want=want)
+        mine = crafting.read_item(BOOTS)
+        plan = self.engine.ask(cmd="solve", item=mine["item"], want=want, runs=20000, **crafting.start_from(mine))
+        self.assertEqual(plan["simulated"]["lost"], 0)
+        self.assertEqual(plan["from"]["have"]["good"], [5, 1])
+        self.assertLess(plan["cost"], fresh["cost"])
+        self.assertAlmostEqual(plan["simulated"]["mean"], plan["cost"], delta=plan["cost"] * 0.07)
+        self.assertAlmostEqual(plan["with_effort"], fresh["with_effort"], delta=fresh["with_effort"] * 1e-3)
+        self.assertIn("Your item", crafting.report(plan))
 
     def test_it_says_what_is_wrong(self):
         for want, why in {("nothing like this",): "No modifier fits", ("resistance",): "More than one", ("57", "80"): "one desecrated"}.items():
@@ -101,6 +152,37 @@ class Solver(unittest.TestCase):
         text = crafting.report(plan)
         self.assertIn("Level of all Skills", text)
         self.assertIn("Start: ", text)
+
+
+
+class ReadItemTests(unittest.TestCase):
+    def test_a_detailed_copy(self):
+        boots = crafting.read_item(BOOTS)
+        self.assertEqual((boots["item"], boots["rarity"], boots["level"], boots["unread"]), ("Boots_dex", "Rare", 82, []))
+        self.assertEqual([(mod["mod"], mod["side"]) for mod in boots["mods"]], [(5, "prefix"), (9, "prefix"), (1, "suffix")])
+        self.assertTrue(boots["mods"][1]["desecrated"] and boots["mods"][2]["fractured"])
+        for mod in boots["mods"]:
+            self.assertNotIn("unsure", mod)
+
+    def test_a_plain_copy(self):
+        plain = "\n".join(line for line in re.sub(r"\([\d.]+-[\d.]+\)", "", BOOTS).splitlines() if not line.startswith("{"))
+        self.assertEqual([(mod["mod"], mod["tier"]) for mod in crafting.read_item(plain)["mods"]],
+                         [(mod["mod"], mod["tier"]) for mod in crafting.read_item(BOOTS)["mods"]])
+
+    def test_every_modifier_is_found_again(self):
+        for page, name, line in (("Rings", "Gold Ring", "Item Level: 82"), ("Boots_dex", "Embossed Boots", "Evasion Rating: 9")):
+            for index, mod in enumerate(crafting.load()["items"][page]["mods"]):
+                for tier, entry in enumerate(mod["tiers"], 1):
+                    kind = "Desecrated " if mod.get("desecrated") else "Crafted " if mod.get("only") else ""
+                    text = re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", r"\2(\1-\2)", entry[1])
+                    head = f'{{ {kind}{"Suffix" if mod["side"] else "Prefix"} Modifier "X" (Tier: {tier}) }}'
+                    read = crafting.read_item(f"Item Class: X\nRarity: Rare\nFoo\n{name}\n--------\n{line}\n--------\n{head}\n{text}\n")
+                    self.assertEqual((read["item"], read["mods"][0].get("mod"), read["mods"][0].get("tier")), (page, index, tier))
+
+    def test_items_that_cannot_be_crafted(self):
+        for text, why in ((BOOTS + "--------\nCorrupted\n", "corrupted"), ("hello", "isn't a PoE 2 item"), (BOOTS.replace("Rarity: Rare", "Rarity: Unique"), "unique")):
+            with self.assertRaisesRegex(crafting.CraftError, why):
+                crafting.read_item(text)
 
 
 if __name__ == "__main__":

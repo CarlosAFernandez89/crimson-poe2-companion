@@ -163,24 +163,28 @@ struct Simulator {
         return !(s.fractured >= 3 && s.t[s.fractured - 3] == 2) && !(s.fractured > 0 && s.fractured < 3 && m.wanted[s.fractured - 1] >= m.cap);
     }
 
-    struct Run { double currency = 0, clicks = 0, bases = 0; };
+    struct Run { double currency = 0, clicks = 0, bases = 0; bool finished = false; };
     std::atomic<long> lost{0};
+    const Craft* given = nullptr;  // the item the player already has, used up before any new base
     Run one(Random& r) {
         Run out;
         auto& s0 = m.starts[v.start];
-        while (true) {
+        for (bool mine = given;; mine = false) {
             if (v.stop && *v.stop) throw Cancelled{};
             Craft c;
-            out.bases++;
-            out.currency += m.q.base + s0.cost;
-            out.clicks += 1;
-            if (s0.kind == Kind::Regal) { c.rare = true; for (int i = 0; i < 4; i++) add(c, s0.pool, -1, r); }
-            else add(c, s0.pool, -1, r);
+            if (mine) c = *given;
+            else {
+                out.bases++;
+                out.currency += m.q.base + s0.cost;
+                out.clicks += 1;
+                if (s0.kind == Kind::Regal) { c.rare = true; for (int i = 0; i < 4; i++) add(c, s0.pool, -1, r); }
+                else add(c, s0.pool, -1, r);
+            }
             while (true) {
                 auto at = v.find(state(c));
                 if (at < 0) { lost++; break; }
                 int32_t k = v.policy[at];
-                if (k == -2) return out;
+                if (k == -2) { out.finished = true; return out; }
                 if (k == -1) break;
                 auto& move = m.moves[v.what[k]];
                 out.currency += move.cost;
@@ -209,7 +213,7 @@ struct Simulator {
         work();
         for (auto& t : pool) t.join();
         if (cancelled) throw Cancelled{};
-        std::erase_if(runs, [](const Run& r) { return !r.bases; });
+        std::erase_if(runs, [](const Run& r) { return !r.finished; });
         return runs;
     }
 };
