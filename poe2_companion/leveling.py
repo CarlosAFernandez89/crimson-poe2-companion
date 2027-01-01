@@ -47,9 +47,9 @@ PAID_IN = {"G1_13_1": "G1_town", "G2_8": "G2_town", "G4_2_2": "G4_town", "G5_6":
 LOGGED, SPOKEN, PASSED, TICKED = "log", "speech", "passed", "you"  # how a step got ticked
 SKIPPED = "skipped"  # not done, and not going to be
 
-# Steps are saved by their place in the route, so moving one in leveling.json needs a line here.
-# Each is one change: where a step was, and where it is now.
-MOVES = (("46.0", "43.0"),)
+# Steps are saved by their place in the route, so moving or adding one in leveling.json needs a line
+# here. Each is one change: where a step was, or nothing if it's new, and where it is now.
+MOVES = (("46.0", "43.0"), ("", "69.2"), ("", "74.8"), ("", "80.2"))
 
 
 @dataclass(frozen=True)
@@ -141,7 +141,7 @@ def _moved(key: str, moves: tuple[tuple[str, str], ...]) -> str:
             key = target
             continue
         place, count = map(int, key.split("."))
-        (out, out_count), (into, into_count) = (map(int, end.split(".")) for end in (source, target))
+        (out, out_count), (into, into_count) = (map(int, (end or "-1.0").split(".")) for end in (source, target))
         count -= place == out and count > out_count
         count += place == into and count >= into_count
         key = f"{place}.{count}"
@@ -578,6 +578,9 @@ class Run:
                 setattr(run, option.name, set(value))
             elif type(value) is type(now):
                 setattr(run, option.name, value)
+        for done, (source, target) in enumerate(moves, 1):
+            if not source and _place(target) in run.closed:
+                run.tick(_moved(target, moves[done:]), PASSED)  # new in a zone that's finished
         known = steps()  # the guide can change between versions
         run.done = {key: how for key, how in run.done.items() if key in known}
         if not 0 <= run.here < len(route()):

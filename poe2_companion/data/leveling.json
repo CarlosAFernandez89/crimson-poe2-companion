@@ -2545,6 +2545,14 @@
     {
      "text": "Clear hideout, talk to [b]Ange[/b]",
      "reward": "Hideout + Trading"
+    },
+    {
+     "text": "Sail to [b]Shrike Island[/b]",
+     "on": {
+      "enter": [
+       "G4_7"
+      ]
+     }
     }
    ]
   },
@@ -2764,6 +2772,18 @@
        "Conquerors_Karui_Offence"
       ]
      }
+    },
+    {
+     "text": "Sail to [b]Eye of Hinekora[/b]",
+     "on": {
+      "enter": [
+       "G4_4_1",
+       "G4_3_1",
+       "G4_7",
+       "G4_5_1",
+       "G4_2_1"
+      ]
+     }
     }
    ]
   },
@@ -2979,7 +2999,7 @@
    "cue": "",
    "steps": [
     {
-     "text": "Give 4 maps to [b]Makoru[/b] \u2192 sail \u2192 [b]Dannig[/b] \u2192 Expedition \u2192 [b]Deserted Post[/b] \u2192 summon [b]Farrow[/b]",
+     "text": "Give 4 maps to [b]Makoru[/b] \u2192 sail to [b]Plunder's Point[/b] \u2192 [b]Dannig[/b] \u2192 Expedition \u2192 [b]Deserted Post[/b] \u2192 summon [b]Farrow[/b]",
      "on": {
       "talk": [
        "Dannig",
@@ -2992,6 +3012,14 @@
      "reward": "Recruits",
      "optional": true,
      "league": true
+    },
+    {
+     "text": "TP to town, sail to [b]Arastas[/b]",
+     "on": {
+      "enter": [
+       "G4_8b"
+      ]
+     }
     }
    ]
   },
