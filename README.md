@@ -22,7 +22,7 @@ uninstall it. The `logs` folder there notes any problems.
 ### From the source
 
 Install Python 3.11 or newer from python.org and double-click `start.bat`. The first run
-downloads what it needs. Running it again replaces the copy that's running. `build.cmd` makes
+downloads what it needs and builds the crafting solver, which takes a few minutes. Running it again replaces the copy that's running. `build.cmd` makes
 the program without an installer. Copies made this way don't update themselves.
 
 ## Check a price

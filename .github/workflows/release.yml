@@ -72,6 +72,13 @@ jobs:
           python-version: ${{ env.PYTHON }}
           cache: pip
       - run: python -m pip install -q -r requirements.txt pyinstaller==6.22.3
+      - name: Build the solver the way start.bat does without a compiler
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python tools/build_solver.py --zig
+          python -m unittest tests.test_craft_window tests.test_rules
+          python tools/build_solver.py --if-needed
       - run: python tools/build.py
       - name: Open the program
         shell: pwsh
