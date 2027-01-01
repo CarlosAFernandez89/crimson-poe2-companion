@@ -73,6 +73,8 @@ class Settings:
     exp_read_only: bool = True
     exp_x: float = 0.006
     exp_y: float = 0.13
+    breach_farm: str = "cities"  # or maps or hives
+    breach_min: float = 1.0  # chaos. Catalysts worth less aren't listed
     stash_tier: int = 15  # the lowest to look for in the stash, and the least of each bonus
     stash_pack: int = 20
     stash_effect: int = 25

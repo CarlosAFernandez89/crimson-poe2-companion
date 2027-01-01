@@ -3,6 +3,16 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.0
+
+- New **Breach** guide, next to Leveling, Ritual and Expedition. Pick what you farm, Catalysts
+  or Hives, and it shows the tablets, waystones, Atlas passives and Atlas Master for it.
+- **Find it** opens the trade site for the right Breach Tablets, and there are searches for your
+  stash too.
+- **What to sell** and **Genesis Tree** follow today's prices, down to which Catalysts to take
+  away from the tree.
+- **Settings** has a **Breach** tab.
+
 ## 0.8.1
 
 - When the trade site wants to check that you're human, the app shows the check

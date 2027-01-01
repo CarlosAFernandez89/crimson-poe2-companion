@@ -449,13 +449,18 @@ def _tablet_filters() -> dict[str, str]:
 
 def tablet_url(chosen: dict[str, int], league: str, listing: str) -> str:
     """A trade site search for an Irradiated Tablet with these rolls or better."""
+    return rare_tablet_url(TABLET, {_tablet_filters()[key]: low for key, low in chosen.items()}, league, listing)
+
+
+def rare_tablet_url(kind: str, lowest: dict[str, int], league: str, listing: str) -> str:
+    """A trade site search for a tablet that isn't unique, by the lowest roll for each of the site's ids."""
     stats: list[dict] = [{"id": USES_REMAINING, "value": {"min": FULL_USES}}]
-    for key, low in chosen.items():
-        stats.append({"id": f"explicit.stat_{_tablet_filters()[key]}", "value": {"min": low}})
+    for stat, low in lowest.items():
+        stats.append({"id": f"explicit.stat_{stat}", "value": {"min": low}})
     off = {"option": "false"}
     query = {
         "status": {"option": listing},
-        "type": TABLET,
+        "type": kind,
         "stats": [{"type": "and", "filters": stats}],
         "filters": {
             "type_filters": {"filters": {"rarity": {"option": "nonunique"}}},

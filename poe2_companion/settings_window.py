@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from . import APP_NAME, __version__, updates
 from .filter_help import FilterHelp
 from .itemparser import NotAnItem, parse_item, split_items
+from .breach import CHEAPEST, FARMS
 from .expedition_view import MINIMUMS
 from .jackpot import AROUND, EACH, is_jackpot
 from .leveling_view import EXTRAS, WARN_ABOUT
@@ -51,8 +52,9 @@ TABS = {
                           "pin_read_only", "pin_x", "pin_y", "scan_x", "scan_y"]),
     "expedition": ("Expedition", ["exp_hints", "exp_note", "exp_pass", "exp_lit", "exp_min", "exp_avoid", "exp_order",
                                   "exp_read_only", "exp_x", "exp_y"]),
+    "breach": ("Breach", ["breach_farm", "breach_min"]),
 }  # fmt: skip
-GUIDES = ("leveling", "ritual", "expedition")
+GUIDES = ("leveling", "ritual", "expedition", "breach")
 # Commands the game knows. Any other one can be typed in.
 COMMANDS = ["/hideout", "/guild", "/exit", "/leave", "/remaining", "/played", "/deaths"]
 OBS_STEPS = (
@@ -580,6 +582,12 @@ class SettingsWindow(QWidget):
         self._heading("Window")
         self._switch("Read-only", "Clicks go through to the game. Turn it off to drag the window somewhere else",
                      "exp_read_only")  # fmt: skip
+
+    def _draw_breach(self) -> None:
+        self._choice("I'm farming", "The guide shows the tablets, waystones and Atlas Master for it", "breach_farm",
+                     {key: title for key, (title, _about) in FARMS.items()})  # fmt: skip
+        self._choice("Only list Catalysts worth at least", "On the What to sell tab, at today's prices", "breach_min",
+                     CHEAPEST)  # fmt: skip
 
     # --------------------------------------------------------- actions
 

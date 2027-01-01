@@ -1434,6 +1434,8 @@ class Companion(QObject):
         if name.startswith("exp_"):
             self.hints.redraw()
             self.guide.expedition_changed()
+        if name.startswith("breach_"):
+            self.guide.breach_changed()
         if name.startswith("level_"):
             self.leveling.refresh()
         self.save()

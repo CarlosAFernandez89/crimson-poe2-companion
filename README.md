@@ -128,8 +128,8 @@ GGG's rules. You can also double-click `scripts/ritual-filter.cmd` without the a
 
 ## Guides
 
-Press **Ctrl+G** in game to open or close the guides. Pick **Leveling**, **Ritual** or
-**Expedition** at the top.
+Press **Ctrl+G** in game to open or close the guides. Pick **Leveling**, **Ritual**,
+**Expedition** or **Breach** at the top.
 
 ### Leveling
 
@@ -193,6 +193,24 @@ the settings, which also choose what the hints show.
 - **Setup:** waystones, tablets, Atlas Masters and Expedition passives. **Find these
   tablets** opens the live trade site for Irradiated Tablets.
   **Find them in your stash** has searches for waystones and for Irradiated Tablets.
+
+### Breach
+
+Pick what you farm at the top: Catalysts in cities, Catalysts in any map, or Hives. The
+tablets, waystones and Atlas Master change with it.
+
+- **Tablets and maps:** **Find it** opens the live trade site for each Breach Tablet.
+  **Find them in your stash** has searches for waystones and for any useful tablet.
+- **Each Breach:** the steps, and what to watch out for.
+- **Genesis Tree:** the nodes for Catalysts, which ones to take away by today's prices, and
+  what a Wombgift costs in Hiveblood.
+- **What to sell:** every Catalyst worth at least your minimum, dearest first.
+- **Atlas:** the Breach passives in order, the Atlas Master, and how to unlock it all.
+- **Hives and bosses:** Ailith's defence, Tul and Esh, and Xesht.
+
+The advice comes from guides for 1.0.1, mainly
+[Farm of Exile](https://farmofexile.com/poe2/article/breach-catalyst-city-farm) and
+[Conquest Capped](https://conquestcapped.com/guides/path-of-exile-2/breach-farming/).
 
 ## Chat commands
 
@@ -288,6 +306,8 @@ hotkey can't reach the game. Item text must come from an English game client.
 | `poe2_companion/leveling.py`, `leveling_view.py` | The leveling guide, and its overlay and pages |
 | `poe2_companion/stash.py`, `stash_view.py` | Searches for the stash's own search box |
 | `poe2_companion/expedition.py`, `expedition_view.py` | What the Expedition guide knows, and its hints and pages |
+| `poe2_companion/breach.py`, `breach_view.py` | What the Breach guide knows, and its pages |
+| `poe2_companion/pages.py` | Tables and steps that the guides share |
 | `poe2_companion/game_log.py` | Follows the game's log |
 | `poe2_companion/panels.py` | What windows over the game share, and the trade site inside them |
 | `poe2_companion/stream_window.py` | The see-through window for OBS |
