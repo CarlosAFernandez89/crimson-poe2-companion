@@ -233,6 +233,23 @@ class YourOwnStep(unittest.TestCase):
         lost = self.step("Orb of Annulment", rare=True, mods=[{"mod": 12, "tier": 1}, {"mod": 5, "tier": 1}, {"mod": 1, "tier": 1, "fractured": True}])
         self.assertEqual(sorted((one["item"]["good"], round(one["chance"], 4)) for one in lost["outcomes"]), [([5, 1], 0.5), ([12, 1], 0.5)])
 
+    def test_bones_go_where_there_is_room(self):
+        def side(prefixes: int, suffixes: int, *omen: str) -> float | str:
+            mine = self.step("Preserved Rib", *omen, rare=True, mods=[{"side": "prefix"}] * prefixes + [{"side": "suffix"}] * suffixes)
+            if not mine["possible"]:
+                return mine["why"]
+            return round(sum(one["chance"] for one in mine["outcomes"] if one["item"]["desecrated"] in ("prefix", 12, 5)), 3)
+        self.assertEqual([side(1, 1), side(3, 1), side(1, 3)], [0.5, 0, 1])
+        self.assertEqual([side(1, 1, "Omen of Sinistral Necromancy"), side(1, 1, "Omen of Dextral Necromancy")], [1, 0])
+        self.assertEqual(side(3, 1, "Omen of Sinistral Necromancy"), "The prefixes are full")
+
+    def test_crystallisation_picks_what_an_essence_removes(self):
+        essence = next(one for one in crafting.load()["items"]["Boots_dex"]["essences"] if one["swap"] and crafting.load()["items"]["Boots_dex"]["mods"][one["mod"]]["side"])
+        mods = [{"mod": 12, "tier": 1}, {"side": "suffix"}]
+        for omen, lost in (("Omen of Sinistral Crystallisation", 1), ("Omen of Dextral Crystallisation", 0)):
+            mine = self.step(essence["name"], omen, rare=True, mods=mods)
+            self.assertEqual(round(mine.get("loses", 0), 3), lost)
+
     def test_whittling_takes_the_lowest_modifier(self):
         mods = [{"mod": 12, "tier": 1}, {"mod": 5, "tier": 1}, {"mod": 2, "tier": 8}]
         mine = self.step("Chaos Orb", "Omen of Whittling", rare=True, mods=mods)

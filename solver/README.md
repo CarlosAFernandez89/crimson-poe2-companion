@@ -63,6 +63,7 @@ The rules are in `model.h`. These aren't certain:
 - A bone offers one desecrated-only modifier for sure, and each other choice is one 8% of the time.
 - Full quality with an Omen of Catalysing Exaltation makes matching modifiers 5 times as likely
   (Craft of Exile's estimate, 20% for each 1% quality and 12% above 20%), and takes 20 catalysts.
+- A bone without a Necromancy omen goes to a side with room, 50/50 when both have some.
 - Essence of the Breach lets the item's quality go 20% higher, and its modifier counts as fractured and crafted.
 - A Forgemark gives one random modifier of the same side, not a choice of three.
 - Essence of the Abyss leaves its mark on a random side with room.
