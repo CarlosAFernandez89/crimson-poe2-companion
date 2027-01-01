@@ -3,6 +3,11 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.5
+
+- **Leveling guide:** every trip between the islands of Act IV names where to sail. Added for Shrike
+  Island, Eye of Hinekora, Plunder's Point and Arastas.
+
 ## 0.9.4
 
 - **Leveling guide:** talking to Alva and taking the waypoint next to her is now the first step

@@ -259,6 +259,17 @@ class RunTests(unittest.TestCase):
         main.wait(700.0)
         self.assertEqual(main.section.title, "The Molten Vault")
 
+    def test_act_4_names_every_island(self):
+        sections = know.route()
+        first = next(i for i, section in enumerate(sections) if section.title == "Kingsmarch")
+        last = next(i for i, section in enumerate(sections) if section.title == "Arastas")
+        for before, section in zip(sections[first:last], sections[first + 1:last + 1]):
+            if section.area in know.TOWNS:
+                continue
+            name = section.title.removeprefix("The ").removeprefix("Trial of the ")
+            named = " ".join(step.plain for step in (*before.steps, section.steps[0]))
+            self.assertIn(name, named, section.title)
+
     def test_alts_can_leave_out_optional_steps(self):
         run = Run()
         visit(run, "G1_1", "G1_town", "G1_2")
@@ -287,6 +298,10 @@ class MovedStepTests(unittest.TestCase):
             run = Run.read(row)
             self.assertEqual((run.done, run.undo, run.since, run.told), ({new: "you"}, {new}, {new: 1.0}, {new}))
             self.assertEqual(Run.read(run.saved()), run)
+        row = Run(here=75, been={74, 75}, closed=set(range(75))).saved() | {"moves": 1}
+        self.assertEqual(Run.read(row).done, {"69.2": "passed", "74.8": "passed"})
+        for key in ("69.2", "74.8", "80.2"):
+            self.assertIn("ail to", know.steps()[key].plain)
         self.assertIn("Alva", know.steps()["43.0"].plain)
         self.assertIn("Silverfist", know.steps()["43.1"].plain)
 
