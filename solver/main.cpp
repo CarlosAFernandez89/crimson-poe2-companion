@@ -578,20 +578,20 @@ static std::string route(const Json& j, Session& session, std::atomic<bool>* sto
     fresh |= over;
     // Dijkstra, where an unlikely step is a long one. The last place is the white base
     const size_t base = v.n;
-    std::vector<double> far(v.n + 1, 1e300);
+    std::vector<double> reach(v.n + 1, 1e300);
     std::vector<int64_t> from(v.n + 1, -1);
     std::priority_queue<std::pair<double, size_t>, std::vector<std::pair<double, size_t>>, std::greater<>> next;
     size_t at = fresh ? base : (size_t)v.find(s), end = base;
-    far[at] = 0;
+    reach[at] = 0;
     next.push({0, at});
     auto& first = m.starts[v.start];
     while (!next.empty()) {
         auto [length, a] = next.top();
         next.pop();
-        if (length > far[a]) continue;
+        if (length > reach[a]) continue;
         if (a != base && v.policy[a] == -2) { end = a; break; }
         auto go = [&](size_t b, double p) {
-            if (double x = length - std::log(p) + .01; p > 0 && x < far[b]) { far[b] = x; from[b] = (int64_t)a; next.push({x, b}); }
+            if (double x = length - std::log(p) + .01; p > 0 && x < reach[b]) { reach[b] = x; from[b] = (int64_t)a; next.push({x, b}); }
         };
         if (a == base) { for (auto& o : first.d) go((size_t)v.find(o.s), o.p); }
         else if (int k = v.policy[a]; k >= 0) for (uint32_t o = v.outAt[k]; o < v.outAt[k + 1]; o++) go(v.to[o], v.chance[o]);
