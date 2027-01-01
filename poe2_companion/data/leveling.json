@@ -2327,14 +2327,14 @@
    "cue": "",
    "steps": [
     {
-     "text": "Find [b]Sacrificial Altar[/b] (top left of map)"
+     "text": "Find [b]Sacrificial Altar[/b] (top left or top right of map)"
     },
     {
      "text": "Place [b]Sacrificial Heart[/b] \u2192 stab with Dagger",
      "reward": "+2 passive points",
      "permanent": "points",
      "short": "+2 passive points",
-     "how": "Put the Sacrificial Heart on the altar at the top left of the map, then stab it.",
+     "how": "Put the Sacrificial Heart on the altar at the top left or top right of the map, then stab it.",
      "where": "Aggorat",
      "area": "G3_16"
     },
@@ -2344,7 +2344,7 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Black Chambers[/b] (top left of map)",
+     "text": "Enter [b]The Black Chambers[/b] (top left or top right of map)",
      "on": {
       "enter": [
        "G3_17"
