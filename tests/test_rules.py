@@ -97,11 +97,17 @@ class Limits(unittest.TestCase):
 
     def test_essence_of_the_breach_helps_catalysts(self):
         mods = [{"mod": 9, "tier": 1}, {"side": "prefix"}, {"side": "suffix"}]
-        self.solve(item="Rings", want=["9:1", "4:1", "5:1", "6:1"])
+        want = ["9:1", "4:1", "5:1", "6:1"]
+        allowed = self.solve(item="Rings", want=want, allow=["Essence of the Breach"])
+        self.assertIn("Essence of the Breach", [name for name, _, _ in allowed["materials"]])
+        plan = self.solve(item="Rings", want=want)
+        self.assertNotIn("Essence of the Breach", [name for name, _, _ in plan["materials"]])
         use = ["Exalted Orb", "Omen of Catalysing Exaltation", "Xoph's Catalyst"]
         before = crafting.check_step(self.engine, "Rings", use, rare=True, mods=mods)
         self.assertEqual(before["move"]["use"][2][1], 20)
         essence = crafting.check_step(self.engine, "Rings", ["Essence of the Breach"], rare=True, mods=mods)
+        self.assertEqual((essence["takes"], essence["takes_side"]), (1, "prefix"))
+        self.assertAlmostEqual(essence["loses"], 1 / 3, places=4)
         for one in essence["outcomes"]:
             self.assertTrue(one["item"]["more_quality"])
             self.assertEqual((one["item"]["fractured"], one["item"]["crafted"]), ("prefix", "prefix"))
@@ -112,6 +118,27 @@ class Limits(unittest.TestCase):
         after = [way for way in self.engine.ask(cmd="next", ways=200, rare=True, mods=ready)["ways"] if way["move"]["use"][0][0] == "Exalted Orb" and ["Xoph's Catalyst", 40] in way["move"]["use"] and "side" not in way["move"]]
         self.assertEqual(len(after), 1)
         self.assertGreater(fire(after[0]), fire(before))
+        fresh = crafting.Engine()  # an item nobody has asked about before gets the same answer
+        self.addCleanup(fresh.close)
+        fresh.ask(cmd="solve", item="Rings", want=want, runs=10)
+        self.assertAlmostEqual(fresh.ask(cmd="next", rare=True, mods=ready)["spend"], self.engine.ask(cmd="next", rare=True, mods=ready)["spend"], delta=1)
+
+    def test_a_step_that_would_break_the_item(self):
+        """With three wanted prefixes there's no place for one that never goes away."""
+        self.engine.ask(cmd="solve", item="Rings", want=["9:1", "14:1", "10:1"], runs=10)
+        mine = crafting.check_step(self.engine, "Rings", ["Essence of the Breach"], rare=True, mods=[{"mod": 9, "tier": 1}, {"side": "suffix"}])
+        self.assertEqual((mine["ruined"], mine["loses"]), (1, 1))
+
+    def test_careful(self):
+        want = ["9:4", "4:4", "5:4"]
+        bold, careful = (self.solve(item="Rings", want=want, careful=careful) for careful in (False, True))
+        self.assertGreaterEqual(careful["cost"] * 1.1, bold["cost"])
+        item = {"rare": True, "mods": [{"mod": 9, "tier": 1}, {"mod": 4, "tier": 1}, {"side": "suffix"}, {"side": "suffix"}]}
+        ways = self.engine.ask(cmd="next", ways=200, **item)["ways"]
+        self.assertTrue(ways)
+        for way in ways:
+            self.assertNotIn("loses", way)
+            self.assertNotIn("takes", way)
 
     def test_runes(self):
         want = [[1, 5], [2, 5], [3, 5], [0, 5]]

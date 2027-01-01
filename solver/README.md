@@ -37,11 +37,16 @@ Answers carry the request's `id`.
   base can't roll, and `"runes":["Serle's Triumph","Astrid's Creativity"]` lets the plan socket those
   for a fourth suffix or a second crafted modifier. `more_quality` is how far its quality can go
   over 20%, as on a Breach Ring. `crafting.base_rules()` gives all of these for a base.
+  `"careful":true` plans only steps that can't lose a wanted modifier, ruin the item or give up a place
+  for one. Essence of the Breach takes a prefix for good, so it's planned only with
+  `"allow":["Essence of the Breach"]`.
 - `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
   lists every way on from that item in the last solved craft, the cheapest first: its cost, each
   outcome with its chance, and `left`, what finishing costs on average if you use it now. `left` counts your clicks too (`effort`) and
   decides the order; `spend` is the same plan in currency alone.
   `"have"` takes an item the way answers describe it, so an outcome can be asked about next.
+  A way that puts the item at risk says so: `loses` is the chance to lose a wanted modifier or the
+  whole item, and `takes` the chance that an unwanted one stays for good on `takes_side`.
   `"fresh":true` asks about a white base, and `"ways"` limits the list (12).
   `"use":["Exalted Orb","Omen of Dextral Exaltation"]` tries a step of your own. `yours` in the answer
   has its outcomes like the others, or `"possible":false` and `why`. Items the plan never leads to

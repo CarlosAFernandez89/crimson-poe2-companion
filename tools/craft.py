@@ -53,6 +53,8 @@ def main() -> int:
     parser.add_argument("--use", action="append", default=[], metavar="MATERIAL", help="what your own step uses")
     parser.add_argument("--on", default="", metavar="BASE", help='the base, if it has rules of its own, such as "Dusk Ring"')
     parser.add_argument("--rune", action="append", default=[], choices=crafting.RUNES, help="a rune the plan may use")
+    parser.add_argument("--careful", action="store_true", help="plan only steps that can't lose a wanted modifier or a place for one")
+    parser.add_argument("--allow", action="append", default=[], metavar="MATERIAL", help="Essence of the Breach: may take a prefix for more quality")
     parser.add_argument("--white", action="store_true", help="your item is white")
     parser.add_argument("--blue", action="store_true", help="your item is blue")
     parser.add_argument("--json", action="store_true")
@@ -82,7 +84,7 @@ def main() -> int:
         request |= {"level": o.level} if o.level else {}
         request["runes"] = sorted({*request.get("runes", []), *o.rune})
         with crafting.Engine() as engine:
-            plan = engine.ask(cmd="solve", item=item, want=o.want, base=o.base, effort=o.effort, without=o.without,
+            plan = engine.ask(cmd="solve", item=item, want=o.want, base=o.base, effort=o.effort, without=o.without, careful=o.careful, allow=o.allow,
                               prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)}, **request)
             if o.command == "solve":
                 print(json.dumps(plan) if o.json else crafting.report(plan))

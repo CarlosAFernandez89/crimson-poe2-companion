@@ -92,6 +92,8 @@ static Request readRequest(const Json& data, const Json& j) {
     q.boost = j["boost"].num(5);
     q.more = j["more_quality"].num(0);
     q.untested = (bool)j["untested"];
+    q.careful = (bool)j["careful"];
+    for (auto& name : j["allow"].list) q.breach |= name.str() == "Essence of the Breach";
     for (auto& [name, p] : data["prices"].map) q.prices[name] = p.num();
     for (auto& [name, p] : j["prices"].map) q.prices[name] = p.num();
     for (auto& name : j["without"].list) q.prices.erase(name.str());
@@ -155,6 +157,12 @@ static std::string describe(const Model& m, const State& s) {
     if (s.runes & MORE_QUALITY) out.put("more_quality", "true");
     if (s.runes & ~MORE_QUALITY) { Out runes('['); for (int k : {0, 1}) if (s.runes >> k & 1) runes.raw(quote(RUNES[k])); out.put("runes", runes.done()); }
     return out.done();
+}
+// The warnings that go with a step
+static void warn(Out& out, const Model& m, const State& s, const Dist& d) {
+    auto r = m.risk(s, d);
+    if (r.loses > 1e-6) out.num("loses", r.loses);
+    if (r.takes > 1e-6) out.num("takes", r.takes).str("takes_side", r.side ? "suffix" : "prefix");
 }
 static std::string describe(const Model& m, const Move& k) {
     Out out('{');
@@ -431,6 +439,20 @@ static Own ownStep(Model& m, const State* s, const Json& item, std::vector<std::
     } catch (std::runtime_error& e) { own.why = e.what(); }
     return own;
 }
+// Solves again with items the plan never leads to
+static void include(Session& session, const std::vector<State>& missing, std::atomic<bool>* stop) {
+    if (missing.empty()) return;
+    auto more = std::make_unique<Solver>(*session.model, session.solver->threads);
+    more->stop = stop;
+    more->also = session.solver->also;
+    more->also.insert(more->also.end(), missing.begin(), missing.end());
+    more->explore();
+    more->solve();
+    more->count();
+    more->priceOnly();
+    more->stop = nullptr;
+    session.solver = std::move(more);
+}
 static std::string ownAnswer(Session& session, const State* s, const Json& item, const std::vector<std::string>& names, std::atomic<bool>* stop) {
     auto& m = *session.model;
     Own own = ownStep(m, s, item, names);
@@ -439,17 +461,7 @@ static std::string ownAnswer(Session& session, const State* s, const Json& item,
     // It can lead to items the plan never would. Those are worked out now.
     std::vector<State> missing;
     for (auto& [k, d] : own.can) for (auto& o : d) if (session.solver->find(o.s) < 0) missing.push_back(o.s);
-    if (!missing.empty()) {
-        auto more = std::make_unique<Solver>(m, session.solver->threads);
-        more->stop = stop;
-        more->also = session.solver->also;
-        more->also.insert(more->also.end(), missing.begin(), missing.end());
-        more->explore();
-        more->solve();
-        more->count();
-        more->priceOnly();
-        session.solver = std::move(more);
-    }
+    include(session, missing, stop);
     auto& v = *session.solver;
     double least = 1e300;
     std::string best;
@@ -463,7 +475,9 @@ static std::string ownAnswer(Session& session, const State* s, const Json& item,
         if (left >= least) continue;
         least = left;
         Out one('{');
-        one.put("possible", "true").put("move", describe(m, k)).num("left", left).num("spend", spend).num("ruined", ruined).put("outcomes", outcomes(m, v, std::move(list)));
+        one.put("possible", "true").put("move", describe(m, k)).num("left", left).num("spend", spend).num("ruined", ruined);
+        if (s) warn(one, m, *s, d);
+        one.put("outcomes", outcomes(m, v, std::move(list)));
         if (!own.unpriced.empty()) { Out no('['); for (auto& name : own.unpriced) no.raw(quote(name)); one.put("unpriced", no.done()); }
         best = one.done();
     }
@@ -478,7 +492,10 @@ static std::string nextMove(const Json& j, Session& session, std::atomic<bool>* 
     Out out('{'), ways('[');
     out.put("ok", "true");
     State s;
-    if (!j["fresh"]) s = readState(j, m);
+    if (!j["fresh"]) {
+        s = readState(j, m);
+        if (session.solver->find(s) < 0) include(session, {s}, stop);
+    }
     // The player's own step first: it may have to work out more items
     if (auto& use = j["use"]; use.kind == Json::List) {
         std::vector<std::string> names;
@@ -530,7 +547,11 @@ static std::string nextMove(const Json& j, Session& session, std::atomic<bool>* 
             std::vector<std::pair<double, int64_t>> list;
             for (uint32_t o = v.outAt[k]; o < v.outAt[k + 1]; o++) list.push_back({v.chance[o], v.to[o]});
             Out one('{');
-            one.put("move", describe(m, m.moves[v.what[k]])).num("left", x).num("spend", v.spending(k)).num("ruined", v.ruined[k]).put("outcomes", outcomes(m, v, std::move(list)));
+            one.put("move", describe(m, m.moves[v.what[k]])).num("left", x).num("spend", v.spending(k)).num("ruined", v.ruined[k]);
+            Dist d;
+            for (uint32_t o = v.outAt[k]; o < v.outAt[k + 1]; o++) d.push_back({v.state(v.keys[v.to[o]]), v.chance[o]});
+            warn(one, m, s, d);
+            one.put("outcomes", outcomes(m, v, std::move(list)));
             ways.raw(one.done());
         }
     }

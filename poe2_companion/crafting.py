@@ -402,6 +402,10 @@ def report_way(item: str, before: dict | None, way: dict, mark: str = "") -> lis
     if way["ruined"] > 0.0005:
         chances["ruined"] = way["ruined"]
     out = [f"{materials(way['move'])}: {price(way['move']['cost'])} now, {price(way['spend'])} to finish on average{mark}"]
+    if way.get("takes"):
+        out.append(f"  Careful: {odds(way['takes'])} takes up a {way['takes_side']} for good")
+    if way.get("loses"):
+        out.append(f"  Careful: {odds(way['loses'])} loses a modifier you want" + (", or the item" if way["ruined"] > 0.0005 else ""))
     return out + [f"  {odds(chance):>10}  {what}" for what, chance in sorted(chances.items(), key=lambda pair: -pair[1])]
 
 

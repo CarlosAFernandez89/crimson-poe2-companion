@@ -43,6 +43,8 @@ struct Request {
     double boostAt(int extra) const { return boost + .12 * extra; }
     double usesAt(int extra) const { return catalysts * (1 + extra / 20.); }
     bool untested = false;  // allow moves nobody has confirmed
+    bool breach = false;  // may plan with Essence of the Breach, which takes a prefix for good
+    bool careful = false;  // plan only steps that can't lose a wanted modifier, or a place for one
     int limits[2] = {};  // more or fewer prefixes and suffixes, from the base
     int runes = 0;  // the ones the plan may socket: FOURTH_SUFFIX, SECOND_CRAFTED
     std::map<std::string, double> prices;
@@ -377,7 +379,9 @@ struct Model {
                 }
                 break;
             case Kind::Swap: {
-                if (!x.rare || !canCraft(x) || !loose || (m.quality && (x.fractured || (m.target < 0 && wanted[0] >= most(0))))) return false;
+                if (!x.rare || !canCraft(x) || !loose || (m.quality && x.fractured)) return false;
+                // Its place would be gone for good, and the wanted modifiers need them all: that ruins the item
+                if (m.quality && m.target < 0 && wanted[0] >= most(0)) return !wise;
                 int s = m.target >= 0 ? sides[m.target] : m.junk;
                 if (m.target >= 0 && x.t[m.target]) return false;
                 remove(x, side, tmp);
@@ -436,7 +440,22 @@ struct Model {
                 break;
             }
         }
+        if (wise && q.careful && (risk(x, out).loses > 1e-9 || risk(x, out).takes > 1e-9)) return false;
         return !out.empty();
+    }
+
+    // What can go wrong: the chance to lose a wanted modifier or the whole item, and to lose a place for good to an unwanted one
+    struct Risk { double loses = 0, takes = 0; int side = 0; };
+    Risk risk(const State& x, const Dist& out) const {
+        Risk r;
+        double sum = 0;
+        for (auto& o : out) {
+            sum += o.p;
+            for (int i = 0; i < n; i++) if (x.t[i] == 1 && o.s.t[i] != 1) { r.loses += o.p; break; }
+            if (!x.fractured && (o.s.fractured == 1 || o.s.fractured == 2)) { r.takes += o.p; r.side = o.s.fractured - 1; }
+        }
+        if (sum < 1 - 1e-6) r.loses += 1 - sum;
+        return r;
     }
 
     #include "steps.h"
@@ -517,6 +536,7 @@ private:
             for (auto& e : q.item.essences) if (gives(e) && price(e.name) >= 0) {
                 qualities.push_back({q.more + 20, true});
                 if (std::any_of(q.targets.begin(), q.targets.end(), [&](auto& t) { return t.mod == e.mod; })) continue;
+                if (!q.breach) continue;
                 move({.kind = Kind::Swap, .junk = 0, .quality = true}, {{e.name, 1}});
                 for (int s : {0, 1}) move({.kind = Kind::Swap, .side = s, .junk = 0, .quality = true}, {{e.name, 1}, {omen("Crystallisation", s), 1}});
             }
