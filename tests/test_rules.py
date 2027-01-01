@@ -101,6 +101,23 @@ class Limits(unittest.TestCase):
         self.assertTrue(crafting.check_step(self.engine, "Boots_dex", ["Orb of Augmentation"], rare=False, mods=blue, runes=rune)["possible"])
         self.assertFalse(crafting.check_step(self.engine, "Boots_dex", ["Orb of Augmentation"], rare=False, mods=blue)["possible"])
 
+    def test_the_weights_shown_are_the_ones_planned_with(self):
+        rune = "Uhtred's Sidereus"
+        for page, mod, tier, level, runes in (("Boots_dex", 7, 1, 82, []), ("Rings", 2, 4, 60, []), ("Boots_dex", 42, 2, 82, [rune])):
+            side = crafting.load()["items"][page]["mods"][mod]["side"]
+            weight, share, sure = crafting.weight_of(page, mod, range(1, tier + 1), level, runes=runes)
+            self.assertEqual(sure, "guess" if runes else "")
+            self.assertGreater(weight, 0)
+            self.solve(item=page, want=[[mod, tier]], level=level)
+            # A blue item with the other side taken can only get this side
+            mods = [{"side": ("suffix", "prefix")[side]}]
+            step = crafting.check_step(self.engine, page, ["Orb of Augmentation"], rare=False, mods=mods, runes=runes, level=level)
+            hit = sum(one["chance"] for one in step["outcomes"] if mod in one["item"]["good"])
+            self.assertAlmostEqual(hit, share, places=3)
+        self.assertEqual(crafting.weight_of("Rings", 2, [1], 60), (0, 0, ""))  # needs item level 74
+        bones = next(at for at, one in enumerate(crafting.load()["items"]["Rings"]["mods"]) if one.get("desecrated"))
+        self.assertEqual(crafting.weight_of("Rings", bones, [1]), (0, 0, ""))
+
     def test_staying_blue_until_two_are_on(self):
         request = {"item": "Rings", "want": ["14:3", "23:1", "9:5"]}
         cheapest = self.solve(**request)

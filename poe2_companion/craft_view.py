@@ -101,6 +101,10 @@ QLabel[craft="pill"] { background: #e9c65c; color: #1a1408; font-size: 13px; fon
 QLabel[craft="bad"] { color: #ef8d7c; }
 QLabel[craft="warn"] { color: #f0b35e; }
 QLabel[craft="amount"] { color: #e9c65c; font-size: 19px; font-weight: 700; }
+QPushButton[craft="weight"] { border: none; padding: 3px 0; color: #d9ccc5; font-size: 15px; text-align: right; }
+QPushButton[craft="weight"]:hover { background: transparent; color: #ffffff; text-decoration: underline; }
+QPushButton[craft="weight"][sure="guess"] { color: #f0b35e; }
+QPushButton[craft="weight"][sure="none"] { color: #6f5f5b; }
 QLabel[craft="chance"] { font-size: 18px; font-weight: 700; }
 QLabel[craft="finished"] { color: #e9c65c; font-family: "Alegreya Sans SC"; font-size: 30px; font-weight: 700; }
 #new { background: #7d1023; }
@@ -137,6 +141,11 @@ def main_button(text: str, action) -> QWidget:
     out = button(text, action, MAIN)
     out.setProperty("due", "true")
     return out
+
+
+def part_of(share: float) -> str:
+    """A share of everything that can roll, like 4.2%."""
+    return f"{share:.1%}" if share >= 0.001 else f"{share:.2%}"
 
 
 def plain(parent: QWidget | None = None) -> QWidget:
@@ -825,6 +834,10 @@ class CraftWindow(GamePanel):
             words = _column(box := plain(), 0)
             words.addWidget(label(line(mods[mod]["tiers"][tier - 1][1]), "good" if grade == 1 else ""))
             words.addWidget(label((f"Tier {tier} or better" if tier > 1 else "Tier 1") + f", {SIDES[mods[mod]['side']]}", "small"))
+            runes = craft.runes + [mods[one].get("rune", "") for one, _ in craft.want]
+            weight, share, sure = crafting.weight_of(craft.page, mod, range(1, tier + 1), craft.level, craft.never, runes)
+            if weight:
+                words.addWidget(label(f"Weight {weight:,.0f}{f' ({sure})' if sure else ''}, {part_of(share)} of {SIDES[mods[mod]['side']]}es", "small"))
             row.addWidget(box, 1)
             column.addLayout(row)
         if ending := craft.ending():
@@ -1403,12 +1416,17 @@ class GoalPage(Page):
         self.find.textChanged.connect(self._search)
         self.column.addWidget(self.find)
         lists = _row(16)
-        self.heads, self.lists = [], []
+        self.heads, self.totals, self.lists = [], [], []
         for side in (0, 1):
             box = _column(holder := plain(), 4)
             head = label("", "strong")
             self.heads.append(head)
-            box.addWidget(head)
+            total = label("", "small", wrap=False)
+            self.totals.append(total)
+            both = _row()
+            both.addWidget(head, 1)
+            both.addWidget(total)
+            box.addLayout(both)
             inside = QWidget()
             _column(inside, 0, (8, 2, 8, 2))
             area = scrolled(inside)
@@ -1417,6 +1435,11 @@ class GoalPage(Page):
             box.addWidget(area, 1)
             lists.addWidget(holder, 1)
         self.column.addLayout(lists, 1)
+        about = label("Click a weight for every tier. Weights are players' estimates from poe2db.tw (CC BY-NC-SA 3.0), because the game doesn't publish its own.", "small")
+        about.setToolTip("The share is how often an orb that adds a prefix, or a suffix, gives this one on an item of this level.\n"
+                         "It goes up once other modifiers are on, because an item can't get the same kind twice. Greater and Perfect orbs leave out low tiers.\n"
+                         "\"similar item\": nobody measured it on this item type, so it's the weight from one like it. \"guess\": nobody measured it at all.")  # fmt: skip
+        self.column.addWidget(about)
 
         ends = _row(14)
         self.finish, self.turn = QComboBox(), QComboBox()
@@ -1466,6 +1489,8 @@ class GoalPage(Page):
         self.column.addLayout(row)
         self.rows: dict[int, QWidget] = {}
         self.tiers: dict[int, QComboBox] = {}
+        self.weights: dict[int, QWidget] = {}
+        self.details: dict[int, QWidget] = {}  # every tier of a modifier, once its weight was clicked
 
     def start(self, craft: Craft, item: dict | None, keep: bool = False) -> None:
         self._filling = True
@@ -1568,7 +1593,7 @@ class GoalPage(Page):
         mods = mods_of(craft.page)
         on_item = {mod["mod"]: mod["tier"] for mod in self.item["mods"] if "mod" in mod} if self.item else {}
         self.goal = {mod: tier for mod, tier in self.goal.items() if mod not in craft.never and self._tiers(mod)}
-        self.rows, self.tiers = {}, {}
+        self.rows, self.tiers, self.weights, self.details = {}, {}, {}, {}
         for side, area in enumerate(self.lists):
             inside = QWidget()
             column = _column(inside, 0, (8, 2, 8, 2))
@@ -1582,6 +1607,10 @@ class GoalPage(Page):
                 mine = f"On your item, tier {on_item[index]}" if index in on_item else ""
                 words = line(mods[index]["tiers"][self._tiers(index)[0] - 1][1])
                 inner.addWidget(tick(words, index in self.goal, lambda on, index=index: self._pick(index, on), ". ".join(filter(None, (mine, kind)))), 1)
+                weight = self.weights[index] = button("", lambda index=index: self._show_tiers(index))
+                weight.setProperty("craft", "weight")
+                weight.setCursor(Qt.CursorShape.PointingHandCursor)
+                inner.addWidget(weight, 0, Qt.AlignmentFlag.AlignVCenter)
                 column.addWidget(row)
                 self.rows[index] = row
                 if index in self.goal:
@@ -1617,8 +1646,8 @@ class GoalPage(Page):
             box.setItemData(box.count() - 1, line(tiers[tier - 1][1]), Qt.ItemDataRole.ToolTipRole)
         box.setCurrentIndex(max(0, box.findData(self.goal[mod])))
         self.goal[mod] = box.currentData()
-        box.currentIndexChanged.connect(lambda _at: self.goal.update({mod: box.currentData()}))
-        self.rows[mod].layout().addWidget(box, 0, Qt.AlignmentFlag.AlignVCenter)
+        box.currentIndexChanged.connect(lambda _at: (self.goal.update({mod: box.currentData()}), self._weigh()))
+        self.rows[mod].layout().insertWidget(1, box, 0, Qt.AlignmentFlag.AlignVCenter)
         self.tiers[mod] = box
 
     def _room(self, side: int) -> int:
@@ -1635,6 +1664,64 @@ class GoalPage(Page):
         for side, head in enumerate(self.heads):
             head.setText(f"{('Prefixes', 'Suffixes')[side]} ({self._count(side)} of {self._room(side)})")
         self.plan_button.setEnabled(bool(self.goal))
+        self._weigh()
+
+    def _weight(self, mod: int, tiers: range) -> tuple[float, float, str]:
+        mods = mods_of(self.craft.page)
+        runes = [*(self.item or {}).get("runes", []), *(mods[one].get("rune", "") for one in self.goal)]
+        return crafting.weight_of(self.craft.page, mod, tiers, self.craft.level, self.craft.never, runes)
+
+    def _weigh(self) -> None:
+        """The weight of each modifier: of the tiers that are good enough for a wanted one, and of all for the others."""
+        mods = mods_of(self.craft.page)
+        for mod, show in self.weights.items():
+            weight, share, sure = self._weight(mod, range(1, self.goal.get(mod, len(mods[mod]["tiers"])) + 1))
+            show.setText(f"{weight:,.0f} \u00b7 {part_of(share)}" + (f"\n{sure}" if sure else "") if weight else "no weight")
+            show.setToolTip("The weight of the tiers you want, and its share" if mod in self.goal else "The weight of all its tiers, and its share")
+            if not weight:
+                show.setToolTip("No orb rolls this by chance from all the others, so it has no weight")
+            sure = sure if weight else "none"
+            if show.property("sure") != sure:
+                show.setProperty("sure", sure)
+                show.style().polish(show)
+        for side, total in enumerate(self.totals):
+            every = [weight / share for mod in self.weights if mods[mod]["side"] == side and not mods[mod].get("rune")
+                     for weight, share, _ in [self._weight(mod, range(1, 100))] if weight]  # fmt: skip
+            total.setText(f"Weight and share, {every[0]:,.0f} in all" if every else "")
+        for mod in self.details:
+            self._fill_tiers(mod)
+
+    def _show_tiers(self, mod: int) -> None:
+        if mod in self.details:
+            box = self.details.pop(mod)
+            box.hide()
+            box.deleteLater()
+            return
+        box = self.details[mod] = plain()
+        _column(box, 0, (28, 0, 0, 6))
+        column = self.rows[mod].parentWidget().layout()
+        column.insertWidget(column.indexOf(self.rows[mod]) + 1, box)
+        self._fill_tiers(mod)
+
+    def _fill_tiers(self, mod: int) -> None:
+        outer = self.details[mod].layout()
+        clear(outer)
+        table = plain()
+        grid = QGridLayout(table)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(px(10))
+        grid.setVerticalSpacing(px(2))
+        grid.setColumnStretch(1, 1)
+        for at, (level, text, *_) in enumerate(mods_of(self.craft.page)[mod]["tiers"], 1):
+            weight, share, sure = self._weight(mod, range(at, at + 1))
+            can = level <= self.craft.level
+            for place, (words, wraps) in enumerate((
+                (f"T{at}", False), (line(text), True), (f"level {level}", False), (f"{weight:,.0f}" if weight else "", False),
+                (part_of(share) if weight else "" if can else "too high", False), (sure, False),
+            )):  # fmt: skip
+                one = craft_label(words, "open", wraps) if not can else label(words, "warning" if place == 5 and sure == "guess" else "small", wraps)
+                grid.addWidget(one, at - 1, place, Qt.AlignmentFlag.AlignTop | (Qt.AlignmentFlag.AlignRight if place > 1 else Qt.AlignmentFlag(0)))
+        outer.addWidget(table)
 
     def _pick(self, mod: int, on: bool) -> None:
         side = mods_of(self.craft.page)[mod]["side"]
@@ -1661,6 +1748,8 @@ class GoalPage(Page):
         for mod, row in self.rows.items():
             name = f"{line(mods[mod]['tiers'][0][1])} {crafting.source(mods[mod])} {'desecrated' if mods[mod].get('desecrated') else ''}".lower()
             row.setVisible(all(word in name for word in words))
+            if mod in self.details:
+                self.details[mod].setVisible(not row.isHidden())
 
     def _tell(self, text: str, bad: bool = False) -> None:
         self.says.setText(text)

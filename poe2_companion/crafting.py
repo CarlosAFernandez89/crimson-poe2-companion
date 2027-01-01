@@ -128,6 +128,31 @@ def source(mod: dict) -> str:
     return "From an essence, alloy or emotion" if mod.get("only") else ""
 
 
+# What's said about a weight, by where it comes from. PoE2DB's own need no word
+WEIGHT_FROM = {"poe2db": "", "borrowed": "similar item", "unknown": "guess"}
+
+
+def weight_of(page: str, mod: int, tiers: range | list[int], level: int = 100, never: list[int] = (), runes: list[str] = ()) -> tuple[float, float, str]:
+    """How much these tiers weigh together, which share that is of all prefixes (or suffixes) that can roll at an
+    item level, and where it comes from (WEIGHT_FROM). All nothing for a modifier that no plain orb gives.
+    runes: the special ones in the item, whose modifiers roll too. The one this modifier needs is always counted."""
+    mods = load()["items"][page]["mods"]
+    mine = mods[mod]
+    runes = {"", mine.get("rune", ""), *runes}
+
+    def rolls(at: int) -> bool:
+        one = mods[at]
+        return at not in never and not one.get("only") and not one.get("desecrated") and one.get("rune", "") in runes
+
+    can = [tier for at, tier in enumerate(mine["tiers"], 1) if at in tiers and tier[0] <= level] if rolls(mod) else []
+    weight = sum(tier[2] for tier in can)
+    if not weight:
+        return 0, 0, ""
+    every = sum(tier[2] for at, one in enumerate(mods) if one["side"] == mine["side"] and rolls(at) for tier in one["tiers"] if tier[0] <= level)
+    found = {tier[3] for tier in can}
+    return weight, weight / every, next((WEIGHT_FROM[one] for one in ("unknown", "borrowed") if one in found), "")
+
+
 def limits_of(lines: list[str]) -> list[int]:
     """How many more or fewer prefixes and suffixes an item's lines allow."""
     out = [0, 0]

@@ -331,6 +331,35 @@ class WindowTests(unittest.TestCase):
         self.wait(lambda: window.own is not None and window.pages.currentWidget() is window.play_page)
         self.assertIn("Yours", sum((self.texts(card) for card in self.cards("way")), []))
 
+    def test_weights_are_shown(self):
+        window = self.window
+        window.open(0)
+        window.new_item()
+        page = window.goal_page
+        page.types.setCurrentIndex(page.types.findData("Rings"))
+        every = page.weights[2].text()
+        self.assertRegex(every, r"^8,000 \u00b7 \d+\.\d%$")
+        page.rows[2].layout().itemAt(0).widget().box.click()
+        self.assertTrue(page.weights[2].text().startswith("1,000 "))  # only the best tier is wanted now
+        page.tiers[2].setCurrentIndex(page.tiers[2].count() - 1)
+        self.assertEqual(page.weights[2].text(), every)
+        page.weights[2].click()
+        self.assertIn("level 74", self.texts(page.details[2]))
+        page._search("no such modifier")
+        self.assertTrue(page.details[2].isHidden())
+        page._search("")
+        page.weights[2].click()
+        self.assertNotIn(2, page.details)
+        bones = next(at for at, one in enumerate(crafting.load()["items"]["Rings"]["mods"]) if one.get("desecrated"))
+        self.assertEqual(page.weights[bones].text(), "no weight")
+        page.types.setCurrentIndex(page.types.findData("Boots_dex"))
+        self.assertIn("guess", page.weights[42].text())
+        page.types.setCurrentIndex(page.types.findData("One_Hand_Swords"))
+        self.assertIn("similar item", page.weights[3].text())
+        window.begin(Craft("Rings", want=[[2, 1]]), None)
+        self.solved()
+        self.assertTrue(any(text.startswith("Weight 1,000, ") for text in self.texts(window.side)))
+
     def test_staying_blue(self):
         window = self.window
         window.open(0)
