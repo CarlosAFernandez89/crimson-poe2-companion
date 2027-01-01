@@ -151,6 +151,7 @@ class WindowTests(unittest.TestCase):
         window = craft_view.CraftWindow(Settings(), worth, dict, self.path / "craft.json")
         window._game_area = lambda: QRect(0, 0, 1920, 1080)
         self.addCleanup(window.stop)
+        self.addCleanup(window.dismiss)  # other tests look at every open window
         return window
 
     def wait(self, ready, seconds=30):
