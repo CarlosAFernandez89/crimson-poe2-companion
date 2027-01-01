@@ -833,7 +833,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]The Hooded One[/b]"
+     "text": "Talk to [b]The Hooded One[/b]",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     },
     {
      "text": "Kill [b]Rathbreaker[/b]"
@@ -843,7 +848,12 @@
     },
     {
      "text": "Talk to [b]Zarka[/b]",
-     "reward": "Uncut Skill Gem Lv5"
+     "reward": "Uncut Skill Gem Lv5",
+     "on": {
+      "talk": [
+       "Zarka"
+      ]
+     }
     },
     {
      "text": "Enter [b]The Ardura Caravan[/b]",
@@ -863,7 +873,13 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Hooded One[/b] + [b]Sekhema Asala[/b] (\u00d72)"
+     "text": "Talk to [b]Hooded One[/b] + [b]Sekhema Asala[/b] (\u00d72)",
+     "on": {
+      "talk": [
+       "The Hooded One",
+       "Sekhema Asala"
+      ]
+     }
     },
     {
      "text": "Use the [b]Desert Map[/b] \u2192 travel to [b]Mawdun Quarry[/b]",
@@ -944,7 +960,13 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Risu[/b] + [b]Sekhema Asala[/b]"
+     "text": "Talk to [b]Risu[/b] + [b]Sekhema Asala[/b]",
+     "on": {
+      "talk": [
+       "Risu, Faridun Defector",
+       "Sekhema Asala"
+      ]
+     }
     },
     {
      "text": "Travel to [b]Traitor's Passage[/b]",
@@ -1378,7 +1400,12 @@
      "text": "Sound [b]Horn[/b] at top of caravan"
     },
     {
-     "text": "Talk to [b]Sekhema Asala[/b]"
+     "text": "Talk to [b]Sekhema Asala[/b]",
+     "on": {
+      "talk": [
+       "Sekhema Asala"
+      ]
+     }
     },
     {
      "text": "Travel to [b]Deshar[/b]",
@@ -1588,7 +1615,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]The Hooded One[/b]"
+     "text": "Talk to [b]The Hooded One[/b]",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     },
     {
      "text": "Kill [b]Rootdredge[/b]",
@@ -1748,7 +1780,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Find/talk [b]Alva[/b], take WP near her"
+     "text": "Find/talk [b]Alva[/b], take WP near her",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     },
     {
      "text": "Troubled Camp ([b]Sebastian Carroway[/b])",
@@ -2126,7 +2163,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Oswald[/b]"
+     "text": "Talk to [b]Oswald[/b]",
+     "on": {
+      "talk": [
+       "Oswald"
+      ]
+     }
     },
     {
      "text": "TP to [b]Apex of Filth[/b]",
@@ -2365,7 +2407,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Doryani[/b]"
+     "text": "Talk to [b]Doryani[/b]",
+     "on": {
+      "talk": [
+       "Doryani"
+      ]
+     }
     },
     {
      "text": "Continue to town, talk to [b]Alva[/b] and [b]Rog[/b] \u2192 take the [b]Boat Charter[/b]",
@@ -2377,7 +2424,12 @@
      }
     },
     {
-     "text": "Talk to [b]Tujen[/b] \u2192 accept quest"
+     "text": "Talk to [b]Tujen[/b] \u2192 accept quest",
+     "on": {
+      "talk": [
+       "Tujen"
+      ]
+     }
     },
     {
      "text": "Talk to [b]Farrow[/b] \u2192 accept The Runeseeker",
@@ -2476,7 +2528,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Ange[/b] \u2192 [b]Shoreline Hideout[/b]"
+     "text": "Talk to [b]Ange[/b] \u2192 [b]Shoreline Hideout[/b]",
+     "on": {
+      "talk": [
+       "Ange"
+      ]
+     }
     },
     {
      "text": "Clear hideout, talk to [b]Ange[/b]",

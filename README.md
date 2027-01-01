@@ -177,7 +177,8 @@ zone you're in and goes away once you reach maps. It follows the game's own log 
 - **Resistances, spirit, life and mana** aren't logged, so it asks. **Ctrl+N** says you
   have it, and otherwise ticks the next step.
 - **Conversations** tick themselves if the game's option to output dialogue to chat is on.
-  With it on, the guide also knows whether you met a side area's boss.
+  With it on, the guide also knows whether you met a side area's boss. The game doesn't log
+  conversations you click through, so after half a minute the highlight moves past those.
 
 If you leave a zone without a permanent reward, a warning shows up a minute later. **Check
 for missing rewards** in the guide lists what a character lacks and how to get it, and

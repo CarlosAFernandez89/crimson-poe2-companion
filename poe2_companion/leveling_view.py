@@ -43,6 +43,7 @@ class LevelingGuide(QObject):
         self.active = False  # the overlay has something to show. Also read by the hotkey's thread
         self.viewed = ""  # the character in the guides window, or empty for the one being played
         self.alarm: list[know.Step] = []
+        self.pointed = ""  # the step last pointed at
         self._news.connect(self._take)
         self.clock = QTimer(self, interval=5000)
         self.clock.timeout.connect(self._check)
@@ -123,6 +124,10 @@ class LevelingGuide(QObject):
             return
         if self.run.wait(time.time()):
             self.keep()
+        step = self.now()
+        if step and step.key != self.pointed:
+            self.pointed = step.key
+            self.changed.emit()
         late = self.run.warnings(time.time())
         if late and self.settings.level_warn != "none" and not self.run.hunting:
             self.warn(late)
@@ -156,6 +161,9 @@ class LevelingGuide(QObject):
 
     def left(self) -> list[know.Step]:
         return self.run.left(self.settings.level_league, self.settings.level_extra == "color")
+
+    def now(self) -> know.Step | None:
+        return self.run.now(self.left(), time.time())
 
     def next_step(self) -> None:
         run = self.run
@@ -251,7 +259,8 @@ class LevelingOverlay(OnGame):
             self.column.addWidget(label(f"You're in {place}. Still to do:" if place else "Still to do:", "small"))
         left = self.guide.left()
         needed = [step for step in left if not run.spare(step)]
-        now = needed[0] if needed else None
+        now = self.guide.now()
+        passed = needed[: needed.index(now)] if now else []
         if settings.level_all:
             shown = [step for step in section.steps if (settings.level_league or not step.league)
                      and (settings.level_extra == "color" or not run.spare(step))]  # fmt: skip
@@ -259,7 +268,7 @@ class LevelingOverlay(OnGame):
             last = left.index(needed[SHOWN - 1]) + 1 if len(needed) >= SHOWN else len(left)
             shown = left[: min(last, SHOWN + 2)]
         for step in shown:
-            self._add_step(run, step, step is now)
+            self._add_step(run, step, step is now, step in passed)
         if not shown:
             self.column.addWidget(label("Nothing left here.", "muted"))
         if settings.level_cues and section.cue and not away:
@@ -275,15 +284,15 @@ class LevelingOverlay(OnGame):
         if question:
             self.column.addWidget(label(f"Did you get {question.short} in {question.where}?", "gold"))
         key = settings.next_key
-        self.column.addWidget(label(f"{key} if you did" if question else f"{key} ticks the next step", "small"))
+        self.column.addWidget(label(f"{key} if you did" if question else f"{key} ticks the first step", "small"))
         then = run.then()
         if then and not settings.level_all:
             self.column.addWidget(label(f"Then: {then.title}", "small"))
 
-    def _add_step(self, run: know.Run, step: know.Step, now: bool) -> None:
+    def _add_step(self, run: know.Run, step: know.Step, now: bool, passed: bool) -> None:
         spare, done = run.spare(step), step.key in run.done
         role = "spare" if spare else "" if now else "muted"
-        words = step.text + _notes(run, step)
+        words = step.text + _notes(run, step) + (" (not logged)" if passed else "")
         if self.settings.level_read_only:
             self.column.addSpacing(px(4))
             self.column.addWidget(rich(words, "muted" if done else role, done))

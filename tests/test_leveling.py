@@ -116,6 +116,17 @@ class RunTests(unittest.TestCase):
                 visit(run, ("G1_11", 7), "G1_town")
                 self.assertEqual(run.section.steps[0].plain, "Talk to Finn, Una, The Hooded One")
 
+    def test_points_past_a_conversation_the_game_does_not_log(self):
+        run = Run()
+        visit(run, "G1_1", "G1_town", "G2_1", stay=0)
+        start, left = run.played, run.left()
+        self.assertEqual(run.now(left, start + know.TALK - 1).plain, "Talk to The Hooded One")
+        self.assertEqual(run.now(left, start + know.TALK).plain, "Kill Rathbreaker")
+        self.assertEqual(run.now(left, start + 9999).plain, "Kill Rathbreaker")  # waits for a fight
+        self.assertEqual(run.left(), left)  # nothing is ticked on a guess
+        say(run, "The Hooded One")
+        self.assertEqual(run.left()[0].plain, "Kill Rathbreaker")
+
     def test_the_side_area_you_are_in_comes_first(self):
         run = Run(here=place("Cemetery of the Eternals"))
         visit(run, "G1_7", "G1_9")

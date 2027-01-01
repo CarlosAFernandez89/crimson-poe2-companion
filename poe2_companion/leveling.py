@@ -33,6 +33,7 @@ GRACE = 60  # seconds, because the reward book is often read just after leaving
 QUICK = 25  # seconds. A shorter stay was only for the waypoint
 FIGHT = 45  # seconds. Less than this in a side area isn't enough for its boss
 DEAD_END = 60  # seconds. Less than this in a zone that leads nowhere isn't enough to finish it
+TALK = 30  # seconds for a conversation. The game doesn't log the ones you click through
 TURN_BACK = 60  # seconds in the next zone after which the last one counts as finished
 
 # Areas inside another one, which has the steps.
@@ -43,6 +44,10 @@ TOWNS = {"G1_town", "G2_town", "G3_town", "G4_town", "G5_town", "G6_town", END}
 PAID_IN = {"G1_13_1": "G1_town", "G2_8": "G2_town", "G4_2_2": "G4_town", "G5_6": "G5_town"}
 
 LOGGED, SPOKEN, PASSED, TICKED = "log", "speech", "passed", "you"  # how a step got ticked
+
+
+_TALK = re.compile(r"(\(1st char\) )?(Downstairs → )?(Talk|Find/|Summon/talk|Give|Hand|Take )\b", re.I)
+_LONGER = re.compile(r"\bkill\b|collect|free the|maps", re.I)
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,13 @@ class Step:
     @property
     def plain(self) -> str:
         return self.text.replace("[b]", "").replace("[/b]", "")
+
+    @property
+    def brief(self) -> bool:
+        """Done in a moment, and nothing in the log may say so, such as a conversation."""
+        if self.permanent or {"enter", "visit", "clear"} & set(self.on):
+            return False
+        return bool(_TALK.match(self.plain)) and not _LONGER.search(self.plain)
 
 
 @dataclass(frozen=True)
@@ -457,6 +469,16 @@ class Run:
         if self.alt:
             return []
         return [step for step in self.left(league, place=place) if step.optional and step.reward]
+
+    def now(self, left: list[Step], at: float) -> Step | None:
+        """The step to point at. Brief ones get some time each, and then stay on the list without holding it up."""
+        needed = [step for step in left if not self.spare(step)]
+        time_here = at - (self.left_at or self.came)
+        for step in needed:
+            if not step.brief or time_here < TALK:
+                return step
+            time_here -= TALK
+        return needed[0] if needed else None
 
     def then(self) -> Section | None:
         """The section after this one. Ones that wait for a skipped section come after it."""

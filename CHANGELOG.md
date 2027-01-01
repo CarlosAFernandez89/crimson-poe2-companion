@@ -3,6 +3,12 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.2
+
+- The **leveling guide** no longer stays on a conversation. The game doesn't log the ones you
+  click through, so after half a minute the highlight moves to the next step. The conversation
+  stays on the list, marked "not logged", until you tick it or finish the zone.
+
 ## 0.9.1
 
 - The **leveling guide** follows you in any order. Each step now waits for its own event in the
