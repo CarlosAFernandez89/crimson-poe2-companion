@@ -261,7 +261,7 @@ struct Solver {
             double size = std::sqrt(dot(q[0], q[0])) + 1e-300;
             for (size_t j = 0; j < k; j++) q[0][j] -= x[j];
             double left = std::sqrt(dot(q[0], q[0]));
-            if (left <= within * size) { for (size_t j = 0; j < k; j++) x[j] += q[0][j]; return passes; }
+            if (left <= within * size || left < 1e-60) { for (size_t j = 0; j < k; j++) x[j] += q[0][j]; return passes; }
             for (double& v : q[0]) v /= left;
             std::fill(g, g + M + 1, 0.);
             g[0] = left;
@@ -271,19 +271,23 @@ struct Solver {
                 pass(q[i + 1], nullptr);
                 passes++;
                 for (size_t j = 0; j < k; j++) q[i + 1][j] = q[i][j] - q[i + 1][j];
+                double whole = std::sqrt(dot(q[i + 1], q[i + 1]));
                 for (int r = 0; r <= i; r++) { h[r][i] = dot(q[i + 1], q[r]); for (size_t j = 0; j < k; j++) q[i + 1][j] -= h[r][i] * q[r][j]; }
                 h[i + 1][i] = std::sqrt(dot(q[i + 1], q[i + 1]));
                 if (h[i + 1][i] > 1e-300) for (double& v : q[i + 1]) v /= h[i + 1][i];
                 for (int r = 0; r < i; r++) { double t = cs[r] * h[r][i] + sn[r] * h[r + 1][i]; h[r + 1][i] = -sn[r] * h[r][i] + cs[r] * h[r + 1][i]; h[r][i] = t; }
-                double d = std::hypot(h[i][i], h[i + 1][i]);
+                // On a small craft the directions run out, and what's left is rounding noise
+                double rest = h[i + 1][i], d = std::hypot(h[i][i], h[i + 1][i]);
+                if (whole <= 1e-13 || d <= 1e-13 * whole) break;
                 cs[i] = h[i][i] / d;
                 sn[i] = h[i + 1][i] / d;
                 h[i][i] = d;
                 g[i + 1] = -sn[i] * g[i];
                 g[i] *= cs[i];
                 i++;
-                if (std::abs(g[i]) <= within * size) break;
+                if (std::abs(g[i]) <= within * size || rest <= 1e-13 * whole) break;
             }
+            if (!i) { for (size_t j = 0; j < k; j++) x[j] += q[0][j] * left; continue; }
             double y[M];
             for (int r = i; r--;) { y[r] = g[r]; for (int t = r + 1; t < i; t++) y[r] -= h[r][t] * y[t]; y[r] /= h[r][r]; }
             for (int r = 0; r < i; r++) for (size_t j = 0; j < k; j++) x[j] += y[r] * q[r][j];

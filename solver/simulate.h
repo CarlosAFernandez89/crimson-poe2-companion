@@ -175,6 +175,7 @@ struct Simulator {
     const Craft* given = nullptr;  // the item the player already has, used up before any new base
     Run one(Random& r) {
         Run out;
+        long steps = 0;
         auto& s0 = m.starts[v.start];
         for (bool mine = given;; mine = false) {
             if (v.stop && *v.stop) throw Cancelled{};
@@ -188,6 +189,7 @@ struct Simulator {
                 else add(c, s0.pool, -1, r);
             }
             while (true) {
+                if (++steps > 200'000'000) throw std::runtime_error("circles");
                 auto at = v.find(state(c));
                 if (at < 0) { lost++; break; }
                 int32_t k = v.policy[at];
@@ -203,7 +205,7 @@ struct Simulator {
     std::vector<Run> many(int most, double seconds, uint64_t seed) {
         std::vector<Run> runs(most);
         std::atomic<int> next{0};
-        std::atomic<bool> cancelled{false};
+        std::atomic<bool> cancelled{false}, circles{false};
         auto begin = std::chrono::steady_clock::now();
         auto work = [&] {
             try {
@@ -213,13 +215,14 @@ struct Simulator {
                     runs[i] = one(r);
                     if (std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() > seconds) return;
                 }
-            } catch (Cancelled&) { cancelled = true; }
+            } catch (Cancelled&) { cancelled = true; } catch (std::runtime_error&) { circles = true; }
         };
         std::vector<std::thread> pool;
         for (int i = 1; i < v.threads; i++) pool.emplace_back(work);
         work();
         for (auto& t : pool) t.join();
         if (cancelled) throw Cancelled{};
+        if (circles) throw std::runtime_error("The plan for this item goes round in circles");
         std::erase_if(runs, [](const Run& r) { return !r.finished; });
         return runs;
     }
