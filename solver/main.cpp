@@ -112,6 +112,7 @@ static Request readRequest(const Json& data, const Json& j) {
     q.more = j["more_quality"].num(0);
     q.untested = (bool)j["untested"];
     q.careful = (bool)j["careful"];
+    q.blue = (bool)j["blue"];
     for (auto& name : j["allow"].list) { q.breach |= name.str() == "Essence of the Breach"; q.rot |= name.str() == "Omen of Putrefaction"; }
     for (auto& [name, p] : data["prices"].map) q.prices[name] = p.num();
     for (auto& [name, p] : j["prices"].map) q.prices[name] = p.num();
@@ -119,7 +120,7 @@ static Request readRequest(const Json& data, const Json& j) {
     for (auto& w : j["want"].list) q.targets.push_back(w.kind == Json::List ? Target{(int)w.list[0].num(), (int)w.list[1].num() - 1} : findMod(q.item, w.kind == Json::Number ? number(w.num()) : w.str()));
     // What this base can never roll
     for (auto& index : j["never"].list) for (auto& t : q.item.mods.at((size_t)index.num()).tiers) t.weight = 0;
-    if (q.targets.empty() || q.targets.size() > MAX_TARGETS) throw std::runtime_error("Pick 1 to 6 modifiers");
+    if (q.targets.empty() || q.targets.size() > MAX_TARGETS) throw std::runtime_error("Pick 1 to 7 modifiers");
     std::stable_sort(q.targets.begin(), q.targets.end(), [&](auto& a, auto& b) { return q.item.mods.at(a.mod).side < q.item.mods.at(b.mod).side; });
     for (int s : {0, 1}) q.limits[s] = (int)std::clamp(j["limits"].list.size() == 2 ? j["limits"].list[s].num() : 0., -2., 2.);
     for (int damage : {0, 1}) for (auto& [element, name] : data["turns"][damage ? "damage" : "resistance"].map) q.turns[damage][element] = name.str();
@@ -382,6 +383,26 @@ static void outlook(Out& out, const Solver& v, int64_t at) {
     out.str("do", k == -2 ? "done" : k == -1 ? "start_over" : "use").num("left", k == -2 ? 0 : k == -1 ? v.fresh : v.value[at]).num("spend", k == -2 ? 0 : k == -1 ? v.freshSpend : v.spend[at]).num("finish", k == -2 ? 1 : k == -1 ? 0 : 1 - v.fail[at]);
     if (k >= 0) { Out use('['); for (auto& part : v.m.moves[v.what[k]].materials) use.raw(quote(part.first)); out.put("then", use.done()); }
 }
+// A plan that keeps its items blue must never have to give one up
+static void checkBlue(const Solver& v) {
+    for (size_t s = 0; s < v.n; s++) if (v.over(s) && v.visits[s] > 0 && v.policy[s] == -1)
+        throw std::runtime_error(v.m.q.careful ? "Keeping the item blue can take an Orb of Annulment, which may remove a modifier you want. Allow steps that can lose one" : "There's no way to keep this item blue until they're on");
+}
+// Only what a craft costs, with another way of doing it, say. The solved craft stays as it is.
+static std::string compare(const Json& data, const Json& j, std::atomic<bool>* stop) {
+    Request request = readRequest(data, j);
+    auto model = std::make_unique<Model>(request);
+    if (Solver(*model, 1).size() > Solver::MOST) { request.kin = false; model = std::make_unique<Model>(request); }
+    Solver v(*model, std::max(1, (int)std::thread::hardware_concurrency() - 1));
+    v.stop = stop;
+    v.explore();
+    v.solve();
+    v.count();
+    checkBlue(v);
+    v.priceOnly();
+    return Out('{').put("ok", "true").num("cost", v.freshSpend).num("with_effort", v.fresh).num("stay", model->stay).done();
+}
+
 static std::string solve(const Json& data, const Json& j, Session& session, std::atomic<bool>* stop) {
     Request request = readRequest(data, j);
     auto model = std::make_unique<Model>(request);
@@ -396,6 +417,7 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
     solver->explore();
     solver->solve();
     solver->count();
+    checkBlue(*solver);
     solver->priceOnly();
     auto& m = *model;
     auto& v = *solver;
@@ -448,7 +470,7 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
     }
     Out want('['), out('{');
     for (auto& t : m.q.targets) want.raw("[" + number(t.mod) + "," + number(t.tier + 1) + "]");
-    out.put("ok", "true").str("item", m.q.item.id).num("level", m.q.level).put("want", want.done()).num("cost", currency).num("with_effort", v.fresh).num("clicks", clicks).num("bases", v.bases)
+    out.put("ok", "true").str("item", m.q.item.id).num("level", m.q.level).put("want", want.done()).num("cost", currency).num("with_effort", v.fresh).num("clicks", clicks).num("bases", v.bases).num("stay", m.stay)
         .str("start", first.name).put("simulated", simulated.done()).put("materials", shopping.done()).put("stages", stages(m, v)).put("guessed", guessed.done()).put("borrowed", borrowed.done())
         .num("unknown_prefixes", weight[0] ? unknown[0] / weight[0] : 0).num("unknown_suffixes", weight[1] ? unknown[1] / weight[1] : 0)
         .num("items", (double)v.n).num("moves", (double)v.what.size()).num("threads", threads).num("explore_seconds", v.seconds[0]).num("solve_seconds", v.seconds[1]);
@@ -729,6 +751,7 @@ int main(int argc, char** argv) {
     std::atomic<bool> stop{false};
     std::thread worker;
     auto finish = [&](bool cancel) { if (worker.joinable()) { if (cancel) stop = true; worker.join(); } stop = false; };
+    bool idle = false;  // what's running can wait: anything else goes first
     for (std::string line; std::getline(std::cin, line);) {
         if (line.find_first_not_of(" \r\t") == std::string::npos) continue;
         std::string id;
@@ -738,14 +761,15 @@ int main(int argc, char** argv) {
             std::string cmd = (*j)["cmd"].str("solve");
             if (cmd == "quit") { finish(true); return 0; }
             if (cmd == "stop") { finish(true); say("{" + id + "\"ok\":true}"); continue; }
-            finish(cmd == "solve");  // a new craft replaces the one that's being worked on
+            finish(cmd == "solve" || idle);  // a new craft replaces the one that's being worked on
+            idle = cmd == "compare";
             if (cmd == "steps") {
                 if (!session.model) throw std::runtime_error("Solve a craft first");
                 Out all('[');
                 for (auto& names : session.model->steps()) { Out one('['); for (auto& name : names) one.raw(quote(name)); all.raw(one.done()); }
                 say("{" + id + "\"ok\":true,\"steps\":" + all.done() + "}");
-            } else if (cmd == "solve" || cmd == "next" || cmd == "route") worker = std::thread([&, j, id, cmd] {
-                try { say("{" + id + (cmd == "next" ? nextMove(*j, session, &stop) : cmd == "route" ? route(*j, session, &stop) : solve(data, *j, session, &stop)).substr(1)); }
+            } else if (cmd == "solve" || cmd == "next" || cmd == "route" || cmd == "compare") worker = std::thread([&, j, id, cmd] {
+                try { say("{" + id + (cmd == "next" ? nextMove(*j, session, &stop) : cmd == "route" ? route(*j, session, &stop) : cmd == "compare" ? compare(data, *j, &stop) : solve(data, *j, session, &stop)).substr(1)); }
                 catch (Cancelled&) { failed(id, "stopped"); }
                 catch (std::exception& e) { failed(id, e.what()); }
             });

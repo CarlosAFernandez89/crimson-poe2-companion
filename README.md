@@ -86,6 +86,8 @@ and the app works out the cheapest way to get them.
    is marked **Best**. Click a way to see everything that can come of it.
 4. Crafting for real? Do the step in game, then click the result you got, or import the item again and
    choose **Go on with this item**. To try it out first, **Roll it** lets chance decide.
+   **Plan it that way** keeps an item blue until two modifiers are on, with Augmentation and Annulment in
+   turns. It shows what that costs next to the cheapest way.
 5. **Steps to the end** lists the few steps that lead to the finished item when each one goes well: what you
    need from it, how likely that is, and what to do if it misses.
 6. **Use something else** takes a step of your own. It says whether the game allows it, and what comes of it.

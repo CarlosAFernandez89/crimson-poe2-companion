@@ -196,6 +196,11 @@ struct Solver {
     }
 
     // ------------------------------------------------------------ the best move for every item
+    // Blue items that a plan may not give up (Model::stay). Doing it anyway costs more than any way on
+    static constexpr double KEEP = 1e9;
+    std::vector<uint8_t> held;
+    double over(size_t s) const { return !held.empty() && held[s] ? KEEP : 0; }
+
     double worth(uint32_t k, double again) const {
         double v = cost[what[k]] + ruined[k] * again;
         for (uint32_t o = outAt[k], e = outAt[k + 1]; o < e; o++) v += chance[o] * value[to[o]];
@@ -208,7 +213,7 @@ struct Solver {
         parallel(n, threads, 512, [&](size_t a, size_t b, int id) {
             for (size_t s = a; s < b; s++) {
                 if (policy[s] == -2) continue;
-                double best = again, now = value[s];
+                double best = again + over(s), now = value[s];
                 int32_t pick = -1;
                 for (uint32_t k = moveAt[s]; k < moveAt[s + 1]; k++) if (double v = worth(k, again); v < best) { best = v; pick = (int32_t)k; }
                 if (best < now * (1 - 1e-6)) {  // less than the rounding of the chances isn't an improvement
@@ -237,18 +242,18 @@ struct Solver {
         c.at.push_back(0);
         for (size_t j = 0; j < c.item.size(); j++) {
             uint32_t k = policy[c.item[j]];
-            double lose = ruined[k], stay = 0, sum = lose;
+            double lose = ruined[k], stay = 0, sum = lose, extra = 0;
             for (uint32_t o = outAt[k]; o < outAt[k + 1]; o++) sum += chance[o];
             sum = 1 / sum;  // the chances are rounded, and loops would add that up
             lose *= sum;
             for (uint32_t o = outAt[k]; o < outAt[k + 1]; o++) {
                 if (int32_t i = local[to[o]]; i == (int32_t)j) stay += chance[o] * sum;
                 else if (i >= 0) { c.to.push_back(i); c.p.push_back(chance[o] * sum); }
-                else if (policy[to[o]] == -1) lose += chance[o] * sum;
+                else if (policy[to[o]] == -1) { lose += chance[o] * sum; extra += chance[o] * sum * over(to[o]); }
             }
             c.at.push_back((uint32_t)c.to.size());
             c.self.push_back(1 / (1 - stay));
-            c.cost.push_back(cost[what[k]]);
+            c.cost.push_back(cost[what[k]] + extra);
             c.ruined.push_back(lose);
         }
         return c;
@@ -318,6 +323,12 @@ struct Solver {
         for (auto& move : m.moves) cost.push_back(move.cost + move.effort);
         double again = 3e5;
         value.assign(n, again);
+        held.clear();
+        if (m.stay) for (size_t s = 0; s < n; s++) {
+            State x = state(keys[s]);
+            held.push_back(!x.rare && !x.white);
+            value[s] += over(s);
+        }
         policy.assign(n, -1);
         fail.assign(n, 0);
         for (size_t s = 0; s < n; s++) if (m.done(state(keys[s]))) { policy[s] = -2; value[s] = 0; }
@@ -333,7 +344,7 @@ struct Solver {
             settle(c, c.cost, a, within);
             settle(c, c.ruined, b, within);
             std::vector<double> x(n, 0), y(n, 0);
-            for (size_t s = 0; s < n; s++) if (policy[s] == -1) y[s] = 1;
+            for (size_t s = 0; s < n; s++) if (policy[s] == -1) { y[s] = 1; x[s] = over(s); }
             for (size_t j = 0; j < c.item.size(); j++) { x[c.item[j]] = a[j]; y[c.item[j]] = b[j]; }
             double next = 1e300;
             for (size_t i = 0; i < m.starts.size(); i++) {
@@ -347,7 +358,7 @@ struct Solver {
             for (size_t s = 0; s < n; s++) if (policy[s] != -2) {
                 value[s] = x[s] + y[s] * again;
                 fail[s] = y[s];
-                if (value[s] >= again) { value[s] = again; policy[s] = -1; fail[s] = 1; }
+                if (value[s] >= again + over(s)) { value[s] = again + over(s); policy[s] = -1; fail[s] = 1; }
             }
             drop = improve(again);
             if (!drop) { if (calm++) break; }

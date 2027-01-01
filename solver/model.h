@@ -11,7 +11,7 @@
 
 #include "json.h"
 
-constexpr int MAX_TARGETS = 6;
+constexpr int MAX_TARGETS = 7;  // three prefixes, and four suffixes with Serle's Triumph
 
 struct Tier { int level; std::string text; double weight; std::string source; };
 struct Mod {
@@ -59,6 +59,7 @@ struct Request {
     double usesAt(int extra) const { return catalysts * (1 + extra / 20.); }
     bool untested = false;  // allow moves nobody has confirmed
     bool breach = false;  // may plan with Essence of the Breach, which takes a prefix for good
+    bool blue = false;  // keep an item blue, and never give it up, until as many wanted modifiers are on as fit there, two at most
     bool careful = false;  // plan only steps that can't lose a wanted modifier, or a place for one
     int limits[2] = {};  // more or fewer prefixes and suffixes, from the base
     int runes = 0;  // the ones the plan may socket: FOURTH_SUFFIX, SECOND_CRAFTED, ROLLS, TURNED
@@ -150,6 +151,7 @@ struct Pool {
 
 struct Model {
     Request q;
+    int stay = 0;  // how many wanted modifiers an item needs before it may turn rare
     int n = 0, sides[MAX_TARGETS] = {}, cap = 3, caps[2] = {3, 3}, blue[2] = {1, 1};
     int wanted[2] = {};
     std::vector<Pool> pools;
@@ -551,6 +553,7 @@ struct Model {
         }
         if (m.value == LIKE && m.target >= 0 && x.t[m.target]) { Move k = m; k.target = -1; k.value = GOOD; return apply(x, k, out, tmp, wise); }  // just another one
         if (x.end && m.kind != Kind::Architect && m.kind != Kind::Sacrifice && m.kind != Kind::Siphon) return false;
+        if (wise && stay && !x.rare && (m.kind == Kind::Regal || m.kind == Kind::UpgradeEssence || m.kind == Kind::Alchemy) && std::count(x.t, x.t + n, GOOD) < stay) return false;
         if (x.white ? m.kind != Kind::Transmute && m.kind != Kind::Alchemy && m.kind != Kind::Socket : m.kind == Kind::Transmute) return false;
         int c[2] = {count(x, 0), count(x, 1)}, all = c[0] + c[1], full = room(x, 0) + room(x, 1), side = m.side;
         bool open[2] = {c[0] < room(x, 0), c[1] < room(x, 1)};
@@ -701,8 +704,8 @@ struct Model {
                 for (auto& o : out) o.s.runes = uint8_t(x.runes & ~MORE_QUALITY);
                 break;
             case Kind::Socket: {
-                // A rune goes in at any stage. In a plan, the ones that only help a rare item wait until it is one
-                if ((wise && !x.rare && !(m.target & (ROLLS | ROLLS << 1))) || (x.runes & m.target) || !free(x)) return false;
+                // A rune goes in at any stage. In a plan, the one that only helps a rare item waits until it is one
+                if ((wise && !x.rare && !(m.target & (ROLLS | ROLLS << 1 | FOURTH_SUFFIX))) || (x.runes & m.target) || !free(x)) return false;
                 State y = x;
                 y.runes |= uint8_t(m.target);
                 put(out, y, 1);
@@ -865,6 +868,13 @@ private:
         static const char* GRADE[3] = {"", "Greater ", "Perfect "};
         static const int BLUE[3] = {0, 44, 70}, RARE[3] = {0, 35, 50};
         static const char* SIDE[2] = {"Sinistral", "Dextral"};
+        if (q.blue && cap) {
+            int can[2] = {};
+            for (auto& t : q.targets) if (auto& k = q.item.mods[t.mod]; !k.only && !k.desecrated && k.blood.empty() && k.tiers[(size_t)t.tier].weight > 0) can[k.side]++;
+            for (int s : {0, 1}) stay += std::min(can[s], blue[s] + (s && (q.runes & FOURTH_SUFFIX) ? 1 : 0));
+            stay = std::min(stay, 2);
+            if (!stay) throw std::runtime_error("None of the modifiers you want can come on a blue item");
+        }
         auto omen = [&](const std::string& what, int side) { return std::string("Omen of ") + SIDE[side] + " " + what; };
         State empty;
         for (int g = 0; g < 3; g++) {
@@ -878,14 +888,15 @@ private:
         move({.kind = Kind::Annul}, {{"Orb of Annulment", 1}});
         if (!cap) return;
         for (int bit : {FOURTH_SUFFIX, SECOND_CRAFTED, ROLLS, ROLLS << 1}) if (q.runes & bit) move({.kind = Kind::Socket, .target = bit}, {{runeName(bit), 1}});
-        // A rune that lets its own modifiers roll is best in the base before the first orb
-        for (int bit : {ROLLS, ROLLS << 1}) if ((q.runes & bit) && price(runeName(bit)) >= 0) {
+        // A rune that lets its own modifiers roll is best in the base before the first orb. Serle's Triumph counts on a blue item too
+        for (int bit : {FOURTH_SUFFIX, ROLLS, ROLLS << 1}) if ((q.runes & bit) && price(runeName(bit)) >= 0) {
             State x;
             x.white = 1;
             x.runes = uint8_t(bit);
             starts.push_back({runeName(bit), price(runeName(bit)), {{x, 1}}, Kind::Socket, -1, bit});
         }
         if (double p = price("Orb of Alchemy"); p >= 0) {
+            const bool first = !stay;
             Start s{"Orb of Alchemy", p, {}, Kind::Regal, pool(0)};
             for (int k = 0; k < 4; k++) {
                 State x;
@@ -895,7 +906,7 @@ private:
                 alchemy[k] = now;
             }
             s.d = alchemy[0];
-            starts.push_back(std::move(s));
+            if (first) starts.push_back(std::move(s));
             move({.kind = Kind::Alchemy}, {{"Orb of Alchemy", 1}});  // on a blue item it rolls everything again
         }
         // Essences that give a wanted modifier, and the cheapest that gives an unwanted one on each side

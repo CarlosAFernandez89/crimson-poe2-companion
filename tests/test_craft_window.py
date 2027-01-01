@@ -331,6 +331,26 @@ class WindowTests(unittest.TestCase):
         self.wait(lambda: window.own is not None and window.pages.currentWidget() is window.play_page)
         self.assertIn("Yours", sum((self.texts(card) for card in self.cards("way")), []))
 
+    def test_staying_blue(self):
+        window = self.window
+        window.open(0)
+        window.begin(Craft("Rings", want=[[14, 3], [23, 1]]), None)
+        self.solved()
+        self.wait(lambda: window.other is not None)
+        self.wait(lambda: "Staying blue until both are on" in self.texts(window.side))
+        cheapest, blue = window.plan["cost"], window.other["cost"]
+        self.assertGreater(blue, cheapest)
+        window.switch_blue()
+        self.wait(lambda: window.play.craft.blue and window.plan["stay"] == 2 and window.other is not None)
+        self.assertAlmostEqual(window.plan["cost"], blue, delta=blue * 0.01)
+        self.assertAlmostEqual(window.other["cost"], cheapest, delta=cheapest * 0.01)
+        window.roll(window.ways[0])
+        self.solved()
+        self.assertEqual({way.move["kind"] for way in window.ways} - {"augment", "annul"}, set())
+        window.switch_blue()
+        self.wait(lambda: window.plan["stay"] == 0 and window.answer is not None)
+        self.assertEqual(window.play.clicks, 1)  # the item is still there
+
     def test_a_rune_in_a_white_base(self):
         window, page = self.window, self.window.own_page
         rune = "Uhtred's Sidereus"

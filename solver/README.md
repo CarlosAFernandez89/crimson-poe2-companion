@@ -19,7 +19,7 @@ item you end up with on the way. Written in C++20 without libraries.
    apart. It shares only the plan with the steps above. It also gives the spread of the cost.
 
 A craft takes between a few milliseconds and about a second. Six wanted modifiers on an item with many
-special ones can take a few seconds.
+special ones can take a few seconds, and seven (with Serle's Triumph) about half a minute.
 
 ## Talking to it
 
@@ -43,9 +43,13 @@ Answers carry the request's `id`.
   `"careful":true` plans only steps that can't lose a wanted modifier, ruin the item or give up a place
   for one. Essence of the Breach takes a prefix for good, so it's planned only with
   `"allow":["Essence of the Breach"]`, and `"Omen of Putrefaction"`, which corrupts the item, works the same way.
+  `"blue":true` keeps an item blue, with Augmentation and Annulment in turns, and never gives it up until as
+  many wanted modifiers are on as fit there, two at most. `stay` in the answer says how many that is.
   `"finish"` is what comes after the last modifier: `{"enchant":2,"upgraded":true}` for a corruption
   enchantment by its place in the item's list, `{"siphon":true}` for a Vaal Siphoner, or
   `{"rune":"Passion of Aldur"}`. The wanted modifiers are then the ones before it.
+- `{"cmd":"compare"}` takes what `solve` does, and only says what the craft costs. The solved craft stays as it
+  is, and any other command stops this one.
 - `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
   lists every way on from that item in the last solved craft, the cheapest first: its cost, each
   outcome with its chance, and `left`, what finishing costs on average if you use it now. `left` counts your clicks too (`effort`) and
@@ -81,15 +85,16 @@ The rules are in `model.h`. These aren't certain:
 - A Forgemark gives one random modifier of the same side, not a choice of three.
 - Essence of the Abyss leaves its mark on a random side with room.
 - Unwanted modifiers are only counted, not told apart. The check does tell them apart. They agree
-  within a few percent, 7% at worst in the crafts tried.
+  within a few percent for most crafts. In the worst ones tried the plan's cost was 11% too high.
 - Bases that allow more or fewer prefixes and suffixes do so for blue items too.
 
 [RULES.md](RULES.md) lists every material, item line and base that changes how crafting works, the
 items it's for, and whether the planner can use it. `tools/build_craft_rules.py` makes it, and
 `tests/test_rules.py` fails when something new isn't in it.
 
-- Runes go into an item at any stage, a white base included. The plan waits with Serle's Triumph and
-  Astrid's Creativity until the item is rare: it isn't known whether their places count on a blue one.
+- Runes go into an item at any stage, a white base included. Serle's Triumph gives a rare item 3 prefixes and
+  4 suffixes, and a blue one 1 and 2, as a player saw in the game. The plan waits with Astrid's Creativity
+  until the item is rare, because it does nothing before that.
 
 Guessed, because nobody has published the odds. The window says so next to these steps:
 

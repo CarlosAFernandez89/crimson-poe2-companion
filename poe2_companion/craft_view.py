@@ -6,6 +6,7 @@ import json
 import logging
 import random
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
@@ -371,6 +372,7 @@ class CraftWindow(GamePanel):
         self.engine = CraftEngine(self)
         self.play: Play | None = None
         self.plan: dict | None = None  # the solver's answer for the whole craft
+        self.other: dict | None = None  # and what it costs when blue items are kept, or aren't if they are now
         self.answer: dict | None = None  # and for the item as it is now
         self.ways: list[Way] = []
         self.own: Way | None = None  # a step of the player's own
@@ -594,6 +596,30 @@ class CraftWindow(GamePanel):
         """Again, with the newest prices."""
         self._solve(self.play, None, lambda: None)
 
+    def switch_blue(self) -> None:
+        """The same craft, with or without staying blue until two modifiers are on."""
+        play = self.play
+        before = play.craft
+        play.craft = replace(before, blue=not before.blue)
+
+        def failed() -> None:
+            play.craft = before
+
+        self._solve(play, None, failed)
+
+    def _compare(self) -> None:
+        """What the same craft costs the other way. Any other question goes first, and then this one is asked again."""
+        craft, plan = self.play.craft, self.plan
+        if self.other is not None or craft.info["cap"] < 2 or plan is None:
+            return
+
+        def came(answer: dict) -> None:
+            if plan is self.plan and (answer["ok"] or answer["error"] != "stopped"):
+                self.other = answer
+                self.redraw()
+
+        self.engine.ask(came, **craft.request(self._get_prices()) | {"cmd": "compare", "blue": not craft.blue})
+
     def _solve(self, play: Play, page: GoalPage | None, failed: Callable[[], None]) -> None:
         say = page.say if page else self._say
         say("Working out the cheapest way")
@@ -607,7 +633,7 @@ class CraftWindow(GamePanel):
             play.craft.want = answer["want"]
             if play is not self.play:
                 self.chosen, self.listing = "", False
-            self.play, self.plan, self.own = play, answer, None
+            self.play, self.plan, self.own, self.other = play, answer, None, None
             self.own_page.forget()
             self.ask_next()
             if page:
@@ -634,7 +660,8 @@ class CraftWindow(GamePanel):
                 self.answer = answer
                 play.have = answer.get("have")
                 self.ways = [read_way(play.craft.page, play.have, way, str(index)) for index, way in enumerate(answer["ways"])]
-                if play.have is not None and answer["do"] != "done":
+                keeps = play.craft.blue and not (play.have or {}).get("rare")  # such a plan never gives up a blue item
+                if play.have is not None and answer["do"] != "done" and not keeps:
                     move = {"kind": NEW, "use": [["New white base", 1]], "cost": 0}
                     self.ways.append(Way(NEW, move, answer["fresh"], answer["fresh_spend"]))
                 best = NEW if answer["do"] == "start_over" else "0"
@@ -642,6 +669,8 @@ class CraftWindow(GamePanel):
                     way.best = way.key == best
                 if self.listing:
                     self._ask_route()
+                else:
+                    self._compare()
             self.redraw()
 
         self.engine.ask(came, cmd="next", ways=12, **play.here())
@@ -825,9 +854,27 @@ class CraftWindow(GamePanel):
             column.addWidget(label("What a craft from a white base costs", "small"))
             sim = self.plan["simulated"]
             column.addWidget(Luck(play.spent, [("Lucky", sim["lucky"]), ("Usual", sim["half"]), ("Unlucky", sim["unlucky"])], self.divine))
+            self._draw_blue(column)
         for text, role in self._notes():
             column.addWidget(label(text, role))
         column.addStretch(1)
+
+    def _draw_blue(self, column: QVBoxLayout) -> None:
+        """Staying blue against the cheapest way."""
+        if not self.other or not self.other["ok"]:
+            return
+        blue = self.play.craft.blue
+        stay, mine, other = (self.plan if blue else self.other)["stay"], self.plan["cost"], self.other["cost"]
+        if stay < 2 and not blue:
+            return  # one modifier on a blue item isn't worth a way of its own
+        until = "both are on" if stay == 2 and len(self.play.craft.want) == 2 else "two are on" if stay == 2 else "one is on"
+        column.addSpacing(px(4))
+        column.addWidget(label(f"Staying blue until {until}", "strong"))
+        if blue:
+            column.addWidget(label(f"It costs {self.money(mine)} on average, and never gives up a blue item. The cheapest way costs {self.money(other)}.", "small"))
+        else:
+            column.addWidget(label(f"Augmentation and Annulment in turns, on the same base. It costs {self.money(other)} on average. This way costs {self.money(mine)}.", "small"))
+        column.addWidget(button("Plan the cheapest way" if blue else "Plan it that way", self.switch_blue), 0, Qt.AlignmentFlag.AlignLeft)
 
     def _sums(self) -> list[tuple[str, str]]:
         play, answer = self.play, self.answer
@@ -1301,7 +1348,7 @@ class ImportPage(Page):
         craft = Craft(read["item"], read["base"], read["level"], limits=read["limits"], never=read["never"],
                       more_quality=read["more_quality"], runes=read["runes"], sockets=read["sockets"])  # fmt: skip
         if window.play:
-            craft.cost, craft.careful = window.play.craft.cost, window.play.craft.careful
+            craft.cost, craft.careful, craft.blue = window.play.craft.cost, window.play.craft.careful, window.play.craft.blue
         window.goal_page.start(craft, read)
         window.pages.setCurrentWidget(window.goal_page)
 
@@ -1390,6 +1437,8 @@ class GoalPage(Page):
         ends.addStretch(1)
         self.column.addLayout(ends)
         self.careful = QCheckBox("Only plan steps that can't lose a modifier you want, or ruin the item")
+        self.blue = QCheckBox("Keep the item blue until two of them are on")
+        self.blue.setToolTip("With Augmentation and Annulment in turns, and without giving up the base. It usually costs more")
         self.breach = QCheckBox(f"{BREACH} may give up a prefix for 40% quality")
         self.putrefy = QCheckBox(f"{PUTREFACTION} may be used, which corrupts the item")
         self.runes = [QCheckBox(f"{crafting.RUNES[0]}: a fourth suffix"), QCheckBox(f"{crafting.RUNES[1]}: a second crafted modifier")]
@@ -1397,7 +1446,7 @@ class GoalPage(Page):
         for one in self.runes:
             one.setToolTip("Takes an augment socket for good, and you can only wear one item with it")
         options = _row(24)
-        for side in ((self.careful, self.breach, self.putrefy), (*self.runes, self.aldur)):
+        for side in ((self.careful, self.blue, self.breach, self.putrefy), (*self.runes, self.aldur)):
             part = QVBoxLayout()
             part.setSpacing(px(4))
             for one in side:
@@ -1442,6 +1491,7 @@ class GoalPage(Page):
         self.sockets.set(craft.holes)
         self._fill_finish()
         self.careful.setChecked(craft.careful)
+        self.blue.setChecked(craft.blue)
         self.breach.setChecked(craft.breach)
         self.putrefy.setChecked(craft.putrefy)
         self.aldur.setChecked(any("Aldur" in rune for rune in craft.runes))
@@ -1543,6 +1593,7 @@ class GoalPage(Page):
             box.setVisible(rune)
         for one in (self.sockets, self.captions["Augment sockets"]):
             one.setVisible(rune and bool(craft.info["sockets"] or craft.holes))
+        self.blue.setVisible(craft.info["cap"] > 1)
         self.aldur.setVisible(bool(crafting.turning_runes(craft.page)))
         self.putrefy.setVisible(bool(craft.info["bone"]))
         self.breach.setVisible(any(one["name"] == BREACH for one in craft.info["essences"]))
@@ -1623,6 +1674,7 @@ class GoalPage(Page):
     def plan(self) -> None:
         craft = Craft(**{**self.craft.__dict__, "want": [[mod, tier] for mod, tier in self.goal.items()], "cost": self.cost.value, "level": self.level.value})
         craft.careful = self.careful.isChecked()
+        craft.blue = self.blue.isChecked() and not self.blue.isHidden()
         craft.breach = self.breach.isChecked() and not self.breach.isHidden()
         craft.putrefy = self.putrefy.isChecked() and not self.putrefy.isHidden()
         craft.runes = [rune for rune, box in zip(crafting.RUNES, self.runes) if box.isChecked() and not box.isHidden()]

@@ -87,6 +87,38 @@ class Limits(unittest.TestCase):
         with self.assertRaisesRegex(crafting.CraftError, "more than 1 suffixes"):
             self.engine.ask(cmd="solve", item="Rings", want=["4:4", "5:4"], **crafting.base_rules("Penumbra Ring"))
 
+    def test_serles_triumph_fits_four_suffixes(self):
+        """3 and 4 on a rare item, 1 and 2 on a blue one."""
+        rune, full = ["Serle's Triumph"], [{"side": "prefix"}] * 3 + [{"side": "suffix"}] * 3
+        want = [[0, 6], [1, 6], [2, 6], [3, 6], [5, 7], [6, 7], [7, 5]]  # seven takes half a minute, so only what's said about it is tried
+        with self.assertRaisesRegex(crafting.CraftError, "more than 3 suffixes"):
+            self.engine.ask(cmd="solve", item="Boots_dex", want=want)
+        self.solve(item="Boots_dex", want=want[:4], runes=rune)
+        step = crafting.check_step(self.engine, "Boots_dex", ["Exalted Orb"], rare=True, mods=full, runes=rune)
+        self.assertTrue(all(one["item"]["junk"][0] == 3 for one in step["outcomes"]))
+        self.assertFalse(crafting.check_step(self.engine, "Boots_dex", ["Exalted Orb"], rare=True, mods=full)["possible"])
+        blue = [{"side": "prefix"}, {"side": "suffix"}]
+        self.assertTrue(crafting.check_step(self.engine, "Boots_dex", ["Orb of Augmentation"], rare=False, mods=blue, runes=rune)["possible"])
+        self.assertFalse(crafting.check_step(self.engine, "Boots_dex", ["Orb of Augmentation"], rare=False, mods=blue)["possible"])
+
+    def test_staying_blue_until_two_are_on(self):
+        request = {"item": "Rings", "want": ["14:3", "23:1", "9:5"]}
+        cheapest = self.solve(**request)
+        blue = self.engine.ask(cmd="compare", blue=True, **request)
+        # Comparing leaves the solved craft alone
+        self.assertAlmostEqual(self.engine.ask(cmd="next", fresh=True)["spend"], cheapest["cost"], delta=cheapest["cost"] * 0.01)
+        plan = self.solve(blue=True, **request)
+        self.assertEqual(plan["stay"], 2)
+        self.assertAlmostEqual(plan["cost"], blue["cost"], delta=plan["cost"] * 0.01)
+        self.assertGreater(plan["cost"], cheapest["cost"])
+        self.assertIn("Orb of Annulment", [name for name, _, _ in plan["materials"]])
+        for mods in ([{"side": "prefix"}], [{"side": "prefix"}, {"side": "suffix"}], [{"mod": 14, "tier": 1}], [{"mod": 14, "tier": 1}, {"side": "suffix"}]):
+            now = self.engine.ask(cmd="next", rare=False, mods=mods, ways=50)
+            self.assertEqual(now["do"], "use")
+            self.assertEqual({way["move"]["kind"] for way in now["ways"]} - {"augment", "annul"}, set())
+        ready = self.engine.ask(cmd="next", rare=False, mods=[{"mod": 14, "tier": 1}, {"mod": 23, "tier": 1}])
+        self.assertNotIn(ready["ways"][0]["move"]["kind"], ("augment", "annul"))
+
     def test_a_rune_goes_in_at_any_stage(self):
         rune, orb = "Uhtred's Sidereus", "Orb of Transmutation"
         mods = crafting.load()["items"]["Boots_dex"]["mods"]

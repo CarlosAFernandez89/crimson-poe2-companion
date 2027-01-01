@@ -110,6 +110,7 @@ class Craft:
     more_quality: int = 0
     runes: list[str] = field(default_factory=list)
     careful: bool = False
+    blue: bool = False  # the item stays blue, and is never given up, until two wanted modifiers are on
     breach: bool = False  # the plan may give up a prefix for more quality
     putrefy: bool = False  # and may corrupt the item with an Omen of Putrefaction
     sockets: int | None = None  # None: as many as this kind of item has
@@ -150,13 +151,13 @@ class Craft:
     def room(self, side: int, rare: bool = True) -> int:
         """How many prefixes or suffixes fit."""
         cap = (self.info["cap"] or 1) if rare else 1
-        return max(0, cap + self.limits[side]) + (side == 1 and rare and crafting.RUNES[0] in self.runes)
+        return max(0, cap + self.limits[side]) + (side == 1 and crafting.RUNES[0] in self.runes)
 
     def request(self, prices: dict[str, float]) -> dict:
         return {
             "cmd": "solve", "item": self.page, "want": self.want, "level": self.level, "base": self.cost,
             "limits": self.limits, "never": self.never, "more_quality": self.more_quality, "runes": self.runes,
-            "careful": self.careful, "allow": [BREACH] * self.breach + [PUTREFACTION] * self.putrefy,
+            "careful": self.careful, "blue": self.blue, "allow": [BREACH] * self.breach + [PUTREFACTION] * self.putrefy,
             "sockets": self.holes, "finish": self.finish, "prices": prices, "seconds": 1,
         }  # fmt: skip
 

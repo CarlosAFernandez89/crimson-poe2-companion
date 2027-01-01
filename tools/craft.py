@@ -58,6 +58,7 @@ def main() -> int:
     parser.add_argument("--upgraded", action="store_true", help="and upgrade it with an Orb of Sacrifice")
     parser.add_argument("--siphon", action="store_true", help="finish with a Vaal Siphoner")
     parser.add_argument("--turn", choices=crafting.load()["turns"]["damage"], help="finish with the rune of Aldur that turns all elemental damage into this")
+    parser.add_argument("--blue", action="store_true", help="keep an item blue, and never give it up, until two wanted modifiers are on")
     parser.add_argument("--careful", action="store_true", help="plan only steps that can't lose a wanted modifier or a place for one")
     parser.add_argument("--allow", action="append", default=[], metavar="MATERIAL", help="Essence of the Breach: may take a prefix for more quality. Omen of Putrefaction: may corrupt the item")
     parser.add_argument("--white", action="store_true", help="your item is white")
@@ -100,7 +101,7 @@ def main() -> int:
         if "from" in request:
             request["from"] |= end
         with crafting.Engine() as engine:
-            plan = engine.ask(cmd="solve", item=item, want=o.want, base=o.base, effort=o.effort, without=o.without, careful=o.careful, allow=o.allow,
+            plan = engine.ask(cmd="solve", item=item, want=o.want, base=o.base, effort=o.effort, without=o.without, careful=o.careful, blue=o.blue, allow=o.allow,
                               prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)}, **request)
             if o.command == "solve":
                 print(json.dumps(plan) if o.json else crafting.report(plan))
