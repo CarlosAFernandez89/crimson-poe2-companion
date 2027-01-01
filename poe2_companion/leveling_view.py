@@ -121,6 +121,8 @@ class LevelingGuide(QObject):
     def _check(self) -> None:
         if not self.ready:
             return
+        if self.run.wait(time.time()):
+            self.keep()
         late = self.run.warnings(time.time())
         if late and self.settings.level_warn != "none" and not self.run.hunting:
             self.warn(late)
@@ -268,9 +270,9 @@ class LevelingOverlay(OnGame):
             self.column.addWidget(label(f"Did you get {question.short} in {question.where}?", "gold"))
         key = settings.next_key
         self.column.addWidget(label(f"{key} if you did" if question else f"{key} ticks the next step", "small"))
-        after = next((i for i in range(run.here + 1, len(sections)) if i not in run.closed), None)
-        if after is not None and not settings.level_all:
-            self.column.addWidget(label(f"Then: {sections[after].title}", "small"))
+        then = run.then()
+        if then and not settings.level_all:
+            self.column.addWidget(label(f"Then: {then.title}", "small"))
 
     def _add_step(self, run: know.Run, step: know.Step, now: bool) -> None:
         spare, done = run.spare(step), step.key in run.done

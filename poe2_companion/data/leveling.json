@@ -109,16 +109,31 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Wounded Man[/b], equip starter weapon"
+     "text": "Talk to [b]Wounded Man[/b], equip starter weapon",
+     "on": {
+      "talk": [
+       "Wounded Man"
+      ]
+     }
     },
     {
      "text": "Loot Large Chests, equip items + skills"
     },
     {
-     "text": "Kill [b]The Bloated Miller[/b]"
+     "text": "Kill [b]The Bloated Miller[/b]",
+     "on": {
+      "fight": [
+       "The Bloated Miller"
+      ]
+     }
     },
     {
-     "text": "Enter [b]Clearfell Encampment[/b] behind boss"
+     "text": "Enter [b]Clearfell Encampment[/b] behind boss",
+     "on": {
+      "enter": [
+       "G1_town"
+      ]
+     }
     }
    ]
   },
@@ -131,10 +146,20 @@
    "steps": [
     {
      "text": "Talk to [b]Renly[/b]",
-     "reward": "Skill Gem Lv1"
+     "reward": "Skill Gem Lv1",
+     "on": {
+      "talk": [
+       "Renly"
+      ]
+     }
     },
     {
-     "text": "Enter [b]Clearfell[/b]"
+     "text": "Enter [b]Clearfell[/b]",
+     "on": {
+      "enter": [
+       "G1_2"
+      ]
+     }
     }
    ]
   },
@@ -148,7 +173,12 @@
     {
      "text": "Kill the [b]Court Guards[/b] around the caravan to free [b]Varric[/b] (A Call to Arms)",
      "reward": "Recruits",
-     "league": true
+     "league": true,
+     "on": {
+      "talk": [
+       "Varric"
+      ]
+     }
     },
     {
      "text": "Kill [b]Beira of the Rotten Pack[/b] (north)",
@@ -162,7 +192,12 @@
     {
      "text": "[b]Mud Burrow[/b] \u2192 [b]The Devourer[/b]",
      "reward": "Skill Gem Lv2",
-     "optional": true
+     "optional": true,
+     "on": {
+      "clear": [
+       "G1_3"
+      ]
+     }
     },
     {
      "text": "[b]Abandoned Stash[/b] (inside the [b]Mysterious Campsite[/b])",
@@ -170,7 +205,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Grelwood[/b]"
+     "text": "Enter [b]The Grelwood[/b]",
+     "on": {
+      "enter": [
+       "G1_4"
+      ]
+     }
     }
    ]
   },
@@ -182,7 +222,12 @@
    "cue": "Glowing roots. Magical roots with a subtle glow thread through the Grelwood and all lead the same way \u2014 toward the Tree of Souls.",
    "steps": [
     {
-     "text": "Find/summon/talk [b]Una[/b]"
+     "text": "Find/summon/talk [b]Una[/b]",
+     "on": {
+      "talk": [
+       "Una"
+      ]
+     }
     },
     {
      "text": "Take [b]waypoint[/b]"
@@ -193,10 +238,20 @@
      "league": true
     },
     {
-     "text": "Enter [b]Grim Tangle[/b] \u2192 take WP \u2192 return"
+     "text": "Enter [b]Grim Tangle[/b] \u2192 take WP \u2192 return",
+     "on": {
+      "visit": [
+       "G1_6"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Red Vale[/b] \u2192 take WP \u2192 return"
+     "text": "Enter [b]The Red Vale[/b] \u2192 take WP \u2192 return",
+     "on": {
+      "visit": [
+       "G1_5"
+      ]
+     }
     },
     {
      "text": "Kill [b]Gerung, the Brambleghast[/b]",
@@ -209,7 +264,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Red Vale[/b]"
+     "text": "Enter [b]The Red Vale[/b]",
+     "on": {
+      "enter": [
+       "G1_5"
+      ]
+     }
     }
    ]
   },
@@ -231,7 +291,12 @@
     },
     {
      "text": "[b]The Rust King[/b] spawns on last obelisk",
-     "reward": "Skill Gem Lv3"
+     "reward": "Skill Gem Lv3",
+     "on": {
+      "fight": [
+       "The Rust King"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -246,15 +311,30 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Renly[/b], get [b]Runed Spikes[/b]"
+     "text": "Talk to [b]Renly[/b], get [b]Runed Spikes[/b]",
+     "on": {
+      "talk": [
+       "Renly"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Forest Outpost[/b]",
      "reward": "Lvl 5 \u00b7 10 Supplies \u00b7 42 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_ForestCamp"
+      ]
+     }
     },
     {
-     "text": "TP to [b]Grelwood[/b]"
+     "text": "TP to [b]Grelwood[/b]",
+     "on": {
+      "enter": [
+       "G1_4"
+      ]
+     }
     }
    ]
   },
@@ -264,15 +344,28 @@
    "area": "G1_4",
    "levels": "",
    "cue": "",
+   "after": [
+    "G1_5"
+   ],
    "steps": [
     {
      "text": "Activate 3 [b]Runic Seals[/b]"
     },
     {
-     "text": "Talk to [b]Una[/b] (frees [b]The Hooded One[/b])"
+     "text": "Talk to [b]Una[/b] (frees [b]The Hooded One[/b])",
+     "on": {
+      "talk": [
+       "Una"
+      ]
+     }
     },
     {
-     "text": "Waypoint to [b]Grim Tangle[/b] \u2192 summon [b]Una[/b] there (no trip to town needed)"
+     "text": "Waypoint to [b]Grim Tangle[/b] \u2192 summon [b]Una[/b] there (no trip to town needed)",
+     "on": {
+      "enter": [
+       "G1_6"
+      ]
+     }
     }
    ]
   },
@@ -289,7 +382,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Cemetery of the Eternals[/b]"
+     "text": "Enter [b]Cemetery of the Eternals[/b]",
+     "on": {
+      "enter": [
+       "G1_7"
+      ]
+     }
     }
    ]
   },
@@ -301,7 +399,12 @@
    "cue": "Lit pillar switch. The Forgotten Riches cache sits behind a large sarcophagus near a checkpoint. The hidden switch is on a nearby pillar and lights up as you approach it \u2014 that glow is the tell. Pure loot (gold + rare chests, no guaranteed item), and it is repeatable by resetting the zone from the waypoint.",
    "steps": [
     {
-     "text": "Talk to [b]Lachlann the Lost[/b]"
+     "text": "Talk to [b]Lachlann the Lost[/b]",
+     "on": {
+      "talk": [
+       "Lachlann the Lost"
+      ]
+     }
     },
     {
      "text": "[b]Ancient Ruins[/b] (sarcophagus near checkpoint)",
@@ -316,10 +419,26 @@
     },
     {
      "text": "In the [b]Mausoleum of the Praetor[/b], before you leave with the key: summon [b]Varric[/b] at the [b]Blood Basin[/b], kill the [b]Sanguar Acolyte[/b], loot the [b]Reforging Hammer[/b] (Forged in Blood)",
-     "league": true
+     "league": true,
+     "on": {
+      "inside": [
+       "G1_8"
+      ],
+      "fight": [
+       "Sanguar Acolyte"
+      ]
+     }
     },
     {
-     "text": "[b]Mausoleum of the Praetor[/b] \u2192 [b]Draven[/b] \u2192 [b]Draven's Memorial Key Piece[/b], TP back"
+     "text": "[b]Mausoleum of the Praetor[/b] \u2192 [b]Draven[/b] \u2192 [b]Draven's Memorial Key Piece[/b], TP back",
+     "on": {
+      "clear": [
+       "G1_8"
+      ],
+      "fight": [
+       "Draven, the Eternal Praetor"
+      ]
+     }
     },
     {
      "text": "[b]Mausoleum of the Praetor[/b] \u2014 [b]Forgotten Riches[/b] hidden cache",
@@ -327,7 +446,15 @@
      "optional": true
     },
     {
-     "text": "[b]Tomb of the Consort[/b] \u2192 [b]Asinia[/b] \u2192 [b]Asinia's Memorial Key Piece[/b], TP back"
+     "text": "[b]Tomb of the Consort[/b] \u2192 [b]Asinia[/b] \u2192 [b]Asinia's Memorial Key Piece[/b], TP back",
+     "on": {
+      "clear": [
+       "G1_9"
+      ],
+      "fight": [
+       "Asinia, the Praetor's Consort"
+      ]
+     }
     },
     {
      "text": "[b]Haunted Treasure[/b] secret",
@@ -339,11 +466,21 @@
     },
     {
      "text": "Kill [b]Lachlann[/b], loot Ring",
-     "reward": "Skill Gem Lv3"
+     "reward": "Skill Gem Lv3",
+     "on": {
+      "fight": [
+       "Lachlann of Endless Lament"
+      ]
+     }
     },
     {
      "text": "Exit to [b]Hunting Grounds[/b] \u2014 take [b]Waypoint[/b]",
-     "reward": "WP"
+     "reward": "WP",
+     "on": {
+      "visit": [
+       "G1_11"
+      ]
+     }
     },
     {
      "text": "TP to town"
@@ -359,25 +496,51 @@
    "steps": [
     {
      "text": "Talk to [b]Finn[/b], [b]Una[/b], [b]The Hooded One[/b]",
-     "reward": "Support Gem"
+     "reward": "Support Gem",
+     "on": {
+      "talk": [
+       "Finn",
+       "Una"
+      ]
+     }
     },
     {
-     "text": "(1st char) Talk to [b]Renly[/b] \u2192 starts Finding the Forge"
+     "text": "(1st char) Talk to [b]Renly[/b] \u2192 starts Finding the Forge",
+     "on": {
+      "talk": [
+       "Renly"
+      ]
+     }
     },
     {
      "text": "Talk to [b]Varric[/b]",
      "reward": "Reforging Bench",
-     "league": true
+     "league": true,
+     "on": {
+      "talk": [
+       "Varric"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Corrupted Hamlet[/b]",
      "reward": "Lvl 7 \u00b7 35 Supplies \u00b7 80 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Village_Offense"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Crimson Cemetery[/b] \u2014 beat [b]Stenor[/b] and [b]Trivian[/b]",
      "reward": "Lvl 8 \u00b7 40 Supplies \u00b7 81 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_NobleCemetery"
+      ]
+     }
     }
    ]
   },
@@ -390,7 +553,12 @@
    "steps": [
     {
      "text": "Talk to [b]Delwyn[/b] \u2014 starts the wisp mechanic only",
-     "optional": true
+     "optional": true,
+     "on": {
+      "talk": [
+       "Delwyn"
+      ]
+     }
     },
     {
      "text": "Kill [b]The Crowbell[/b]",
@@ -402,17 +570,32 @@
      "area": "G1_11"
     },
     {
-     "text": "Enter [b]Freythorn[/b] \u2192 take WP \u2192 return"
+     "text": "Enter [b]Freythorn[/b] \u2192 take WP \u2192 return",
+     "on": {
+      "visit": [
+       "G1_12"
+      ]
+     }
     },
     {
-     "text": "Enter [b]Ogham Farmlands[/b] \u2192 take WP \u2192 return"
+     "text": "Enter [b]Ogham Farmlands[/b] \u2192 take WP \u2192 return",
+     "on": {
+      "visit": [
+       "G1_13_1"
+      ]
+     }
     },
     {
      "text": "Small ritual event (not near the start of the zone) \u2014 do this one, it spawns the locust trail",
      "reward": "Support Gem Lv1"
     },
     {
-     "text": "TP to [b]Freythorn[/b]"
+     "text": "TP to [b]Freythorn[/b]",
+     "on": {
+      "enter": [
+       "G1_12"
+      ]
+     }
     }
    ]
   },
@@ -441,7 +624,12 @@
      "optional": true
     },
     {
-     "text": "TP to [b]Ogham Farmlands[/b]"
+     "text": "TP to [b]Ogham Farmlands[/b]",
+     "on": {
+      "enter": [
+       "G1_13_1"
+      ]
+     }
     }
    ]
   },
@@ -473,7 +661,12 @@
      "league": true
     },
     {
-     "text": "Enter [b]Ogham Village[/b]"
+     "text": "Enter [b]Ogham Village[/b]",
+     "on": {
+      "enter": [
+       "G1_13_2"
+      ]
+     }
     }
    ]
   },
@@ -497,17 +690,37 @@
      "text": "Kill [b]Yseld, the Burning Sister[/b]",
      "reward": "Recruits",
      "optional": true,
-     "league": true
+     "league": true,
+     "on": {
+      "fight": [
+       "Yseld, the Raging Pyre"
+      ]
+     }
     },
     {
      "text": "Kill [b]The Executioner[/b]",
-     "reward": "Support Gem Lv1"
+     "reward": "Support Gem Lv1",
+     "on": {
+      "fight": [
+       "The Executioner"
+      ]
+     }
     },
     {
-     "text": "Upstairs \u2192 Lever \u2192 talk to [b]Leitis[/b] (otherwise she does not come to town)"
+     "text": "Upstairs \u2192 Lever \u2192 talk to [b]Leitis[/b] (otherwise she does not come to town)",
+     "on": {
+      "talk": [
+       "Leitis"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Manor Ramparts[/b]"
+     "text": "Enter [b]The Manor Ramparts[/b]",
+     "on": {
+      "enter": [
+       "G1_14"
+      ]
+     }
     }
    ]
   },
@@ -520,12 +733,22 @@
    "steps": [
     {
      "text": "Take the waypoint to town \u2192 talk to [b]Leitis[/b]",
-     "reward": "Uncut Skill Gem Lv5"
+     "reward": "Uncut Skill Gem Lv5",
+     "on": {
+      "visit": [
+       "G1_town"
+      ]
+     }
     },
     {
      "text": "Same town visit, [b]Varric[/b]: battle [b]Threatened Village[/b]",
      "reward": "Lvl 13 \u00b7 55 Supplies \u00b7 114 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Village_Defence"
+      ]
+     }
     },
     {
      "text": "[b]Gallows[/b] secret (rope on hanging man, near checkpoint)",
@@ -533,7 +756,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Ogham Manor[/b]"
+     "text": "Enter [b]Ogham Manor[/b]",
+     "on": {
+      "enter": [
+       "G1_15"
+      ]
+     }
     }
    ]
   },
@@ -554,7 +782,12 @@
      "area": "G1_15"
     },
     {
-     "text": "Downstairs \u2192 kill [b]Geonor[/b] (Act Boss)"
+     "text": "Downstairs \u2192 kill [b]Geonor[/b] (Act Boss)",
+     "on": {
+      "fight": [
+       "Geonor, the Putrid Wolf"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -575,10 +808,20 @@
     {
      "text": "[b]Varric[/b]: battle [b]Ogham Prison[/b] \u2014 beat [b]Moricar, the Fell Warden[/b]",
      "reward": "Lvl 15 \u00b7 75 Supplies \u00b7 220 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Prison"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]The Hooded One[/b] \u2192 \"Follow the Beast's Trail\""
+     "text": "Talk to [b]The Hooded One[/b] \u2192 \"Follow the Beast's Trail\"",
+     "on": {
+      "enter": [
+       "G2_1"
+      ]
+     }
     }
    ]
   },
@@ -603,7 +846,12 @@
      "reward": "Uncut Skill Gem Lv5"
     },
     {
-     "text": "Enter [b]The Ardura Caravan[/b]"
+     "text": "Enter [b]The Ardura Caravan[/b]",
+     "on": {
+      "enter": [
+       "G2_town"
+      ]
+     }
     }
    ]
   },
@@ -618,7 +866,12 @@
      "text": "Talk to [b]Hooded One[/b] + [b]Sekhema Asala[/b] (\u00d72)"
     },
     {
-     "text": "Use the [b]Desert Map[/b] \u2192 travel to [b]Mawdun Quarry[/b]"
+     "text": "Use the [b]Desert Map[/b] \u2192 travel to [b]Mawdun Quarry[/b]",
+     "on": {
+      "enter": [
+       "G2_10_1"
+      ]
+     }
     }
    ]
   },
@@ -641,7 +894,12 @@
      "league": true
     },
     {
-     "text": "Enter [b]Mawdun Mine[/b] (follow checkpoints)"
+     "text": "Enter [b]Mawdun Mine[/b] (follow checkpoints)",
+     "on": {
+      "enter": [
+       "G2_10_2"
+      ]
+     }
     }
    ]
   },
@@ -658,10 +916,20 @@
     },
     {
      "text": "Kill [b]Rudja[/b]",
-     "reward": "Uncut Skill Gem Lv6"
+     "reward": "Uncut Skill Gem Lv6",
+     "on": {
+      "fight": [
+       "Rudja, the Dread Engineer"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]Risu[/b] in cage"
+     "text": "Talk to [b]Risu[/b] in cage",
+     "on": {
+      "talk": [
+       "Risu, Faridun Defector"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -679,7 +947,12 @@
      "text": "Talk to [b]Risu[/b] + [b]Sekhema Asala[/b]"
     },
     {
-     "text": "Travel to [b]Traitor's Passage[/b]"
+     "text": "Travel to [b]Traitor's Passage[/b]",
+     "on": {
+      "enter": [
+       "G2_2"
+      ]
+     }
     }
    ]
   },
@@ -696,7 +969,12 @@
     {
      "text": "Kill [b]Balbala, the Traitor[/b]",
      "reward": "Djinn Barya (Lvl 22)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Balbala, the Traitor"
+      ]
+     }
     },
     {
      "text": "[b]Bell Chest[/b] in dead end",
@@ -704,7 +982,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Halani Gates[/b] (stairs up)"
+     "text": "Enter [b]The Halani Gates[/b] (stairs up)",
+     "on": {
+      "enter": [
+       "G2_3"
+      ]
+     }
     }
    ]
   },
@@ -714,12 +997,25 @@
    "area": "G2_3",
    "levels": "18",
    "cue": "",
+   "after": [
+    "G2_2"
+   ],
    "steps": [
     {
-     "text": "Summon [b]Asala[/b] to open gates"
+     "text": "Summon [b]Asala[/b] to open gates",
+     "on": {
+      "talk": [
+       "Sekhema Asala"
+      ]
+     }
     },
     {
-     "text": "Kill [b]Jamanra[/b] (first encounter)"
+     "text": "Kill [b]Jamanra[/b] (first encounter)",
+     "on": {
+      "fight": [
+       "Jamanra, the Risen King"
+      ]
+     }
     },
     {
      "text": "Stairs down, search checkpoint"
@@ -738,19 +1034,40 @@
    "steps": [
     {
      "text": "Talk to [b]Shambrin[/b], [b]Zarka[/b], [b]Sekhema Asala[/b]",
-     "reward": "Uncut Skill Gem Lv7"
+     "reward": "Uncut Skill Gem Lv7",
+     "on": {
+      "talk": [
+       "Shambrin",
+       "Zarka"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Bandit Caravan[/b]",
      "reward": "Lvl 20 \u00b7 100 Supplies \u00b7 157 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Caravan"
+      ]
+     }
     },
     {
      "text": "Travel to [b]Trial of Sekhemas[/b] \u2192 take WP",
-     "reward": "Run later at Lvl 28"
+     "reward": "Run later at Lvl 28",
+     "on": {
+      "visit": [
+       "G2_13"
+      ]
+     }
     },
     {
-     "text": "TP back \u2192 travel to [b]Mastodon Badlands[/b]"
+     "text": "TP back \u2192 travel to [b]Mastodon Badlands[/b]",
+     "on": {
+      "enter": [
+       "G2_5_1"
+      ]
+     }
     }
    ]
   },
@@ -770,10 +1087,20 @@
      "text": "Kill [b]Og, the Mangler[/b]",
      "reward": "Recruits",
      "optional": true,
-     "league": true
+     "league": true,
+     "on": {
+      "fight": [
+       "Og, The Mangler"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Bone Pits[/b]"
+     "text": "Enter [b]The Bone Pits[/b]",
+     "on": {
+      "enter": [
+       "G2_5_2"
+      ]
+     }
     }
    ]
   },
@@ -788,7 +1115,12 @@
      "text": "Kill hyenas until [b]Sun Clan Relic[/b] drops"
     },
     {
-     "text": "Kill [b]Iktab & Ekbab[/b] \u2192 loot [b]Mastodon Tusks[/b]"
+     "text": "Kill [b]Iktab & Ekbab[/b] \u2192 loot [b]Mastodon Tusks[/b]",
+     "on": {
+      "fight": [
+       "Iktab, the Deathlord"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -804,10 +1136,20 @@
    "steps": [
     {
      "text": "Give the [b]Mastodon Tusks[/b] to [b]Zarka[/b]",
-     "reward": "Uncut Support Gem Lv2"
+     "reward": "Uncut Support Gem Lv2",
+     "on": {
+      "talk": [
+       "Zarka"
+      ]
+     }
     },
     {
-     "text": "Travel to [b]Keth[/b]"
+     "text": "Travel to [b]Keth[/b]",
+     "on": {
+      "enter": [
+       "G2_4_1"
+      ]
+     }
     }
    ]
   },
@@ -842,7 +1184,12 @@
      "area": "G2_4_1"
     },
     {
-     "text": "Enter [b]The Lost City[/b]"
+     "text": "Enter [b]The Lost City[/b]",
+     "on": {
+      "enter": [
+       "G2_4_2"
+      ]
+     }
     }
    ]
   },
@@ -864,7 +1211,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Buried Shrines[/b]"
+     "text": "Enter [b]Buried Shrines[/b]",
+     "on": {
+      "enter": [
+       "G2_4_3"
+      ]
+     }
     }
    ]
   },
@@ -892,11 +1244,21 @@
      "text": "Enter [b]The Heart of Keth[/b]"
     },
     {
-     "text": "Kill [b]Azarian[/b]"
+     "text": "Kill [b]Azarian[/b]",
+     "on": {
+      "fight": [
+       "Azarian, the Forsaken Son"
+      ]
+     }
     },
     {
      "text": "Talk [b]Water Goddess (Halani)[/b] \u2192 [b]Everburning Cinders[/b] \u2192 ignite Goddess",
-     "reward": "Essence of Water"
+     "reward": "Essence of Water",
+     "on": {
+      "talk": [
+       "The Water Goddess"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -912,20 +1274,40 @@
    "steps": [
     {
      "text": "Give the [b]Essence of Water[/b] to [b]Zarka[/b]",
-     "reward": "Uncut Support Gem Lv2"
+     "reward": "Uncut Support Gem Lv2",
+     "on": {
+      "talk": [
+       "Zarka"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Fortified Gate[/b] \u2014 beat [b]Vornas, the Fell Flame[/b]",
      "reward": "Lvl 23 \u00b7 125 Supplies \u00b7 261 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_FaridunGates"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Serpent Clan Stronghold[/b] \u2014 beat [b]Elzarah, the Cobra Lord[/b]",
      "reward": "Lvl 24 \u00b7 125 Supplies \u00b7 288 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_SerpentClan"
+      ]
+     }
     },
     {
-     "text": "Travel to [b]Valley of the Titans[/b]"
+     "text": "Travel to [b]Valley of the Titans[/b]",
+     "on": {
+      "enter": [
+       "G2_6"
+      ]
+     }
     }
    ]
   },
@@ -949,7 +1331,12 @@
      "area": "G2_6"
     },
     {
-     "text": "Enter [b]The Titan Grotto[/b]"
+     "text": "Enter [b]The Titan Grotto[/b]",
+     "on": {
+      "enter": [
+       "G2_7"
+      ]
+     }
     }
    ]
   },
@@ -977,7 +1364,12 @@
    "steps": [
     {
      "text": "Give the [b]Flame Ruby[/b] to [b]Zarka[/b] \u2192 [b]Horn of the Vastiri[/b], then talk to [b]Sekhema Asala[/b]",
-     "reward": "Uncut Support Gem Lv2"
+     "reward": "Uncut Support Gem Lv2",
+     "on": {
+      "talk": [
+       "Zarka"
+      ]
+     }
     },
     {
      "text": "Travel to [b]Traitor's Passage[/b] (don't enter)"
@@ -989,7 +1381,12 @@
      "text": "Talk to [b]Sekhema Asala[/b]"
     },
     {
-     "text": "Travel to [b]Deshar[/b]"
+     "text": "Travel to [b]Deshar[/b]",
+     "on": {
+      "enter": [
+       "G2_8"
+      ]
+     }
     }
    ]
   },
@@ -1019,7 +1416,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Path of Mourning[/b]"
+     "text": "Enter [b]Path of Mourning[/b]",
+     "on": {
+      "enter": [
+       "G2_9_1"
+      ]
+     }
     }
    ]
   },
@@ -1036,7 +1438,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Spires of Deshar[/b]"
+     "text": "Enter [b]The Spires of Deshar[/b]",
+     "on": {
+      "enter": [
+       "G2_9_2"
+      ]
+     }
     }
    ]
   },
@@ -1060,7 +1467,12 @@
      "text": "Kill the [b]Locust Master of Lelag Leng[/b]",
      "reward": "Recruits",
      "optional": true,
-     "league": true
+     "league": true,
+     "on": {
+      "fight": [
+       "Locustmaster of Lelag Leng"
+      ]
+     }
     },
     {
      "text": "Kill [b]Tor Gul[/b]"
@@ -1071,7 +1483,12 @@
     {
      "text": "[b]Varric[/b]: battle [b]Sacred Temple[/b]",
      "reward": "Lvl 28 \u00b7 150 Supplies \u00b7 306 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_WaterTemple"
+      ]
+     }
     }
    ]
   },
@@ -1081,6 +1498,9 @@
    "area": "G2_13",
    "levels": "28",
    "cue": "",
+   "after": [
+    "G2_9_2"
+   ],
    "steps": [
     {
      "text": "On entry, manually pick the [b]Lvl 28 Djinn Barya[/b] (Deshar vultures) \u2014 not the default Lvl 22 Balbala one"
@@ -1110,10 +1530,20 @@
    "cue": "",
    "steps": [
     {
-     "text": "Travel to [b]The Dreadnought[/b]"
+     "text": "Travel to [b]The Dreadnought[/b]",
+     "on": {
+      "enter": [
+       "G2_12"
+      ]
+     }
     },
     {
-     "text": "Kill [b]Jamanra, the Abomination[/b] (Act Boss)"
+     "text": "Kill [b]Jamanra, the Abomination[/b] (Act Boss)",
+     "on": {
+      "fight": [
+       "Jamanra, the Abomination"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -1121,7 +1551,12 @@
     {
      "text": "[b]Varric[/b]: battle [b]Arid Reservoir[/b] \u2014 beat [b]Azmadi, the Faridun Prince[/b]",
      "reward": "Lvl 32 \u00b7 200 Supplies \u00b7 395 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_FaridunQimah"
+      ]
+     }
     }
    ]
   },
@@ -1136,7 +1571,12 @@
      "text": "Exit caravan (top left) \u2192 talk [b]Hooded One[/b] \u2192 wait animation"
     },
     {
-     "text": "Back \u2192 talk [b]Sekhema Asala[/b] \u2192 \"Travel to the Sandswept Marsh\""
+     "text": "Back \u2192 talk [b]Sekhema Asala[/b] \u2192 \"Travel to the Sandswept Marsh\"",
+     "on": {
+      "enter": [
+       "G3_1"
+      ]
+     }
     }
    ]
   },
@@ -1166,7 +1606,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Ziggurat Encampment[/b]"
+     "text": "Enter [b]Ziggurat Encampment[/b]",
+     "on": {
+      "enter": [
+       "G3_town"
+      ]
+     }
     }
    ]
   },
@@ -1178,13 +1623,28 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk [b]Alva[/b], [b]Oswald[/b], [b]The Hooded One[/b]"
+     "text": "Talk [b]Alva[/b], [b]Oswald[/b], [b]The Hooded One[/b]",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     },
     {
-     "text": "Lvl 30 flask upgrade from the town vendor ([b]Servi[/b]) \u2014 increased recovery + charges"
+     "text": "Lvl 30 flask upgrade from the town vendor ([b]Servi[/b]) \u2014 increased recovery + charges",
+     "on": {
+      "talk": [
+       "Servi"
+      ]
+     }
     },
     {
-     "text": "Enter [b]Jungle Ruins[/b] (top exit)"
+     "text": "Enter [b]Jungle Ruins[/b] (top exit)",
+     "on": {
+      "enter": [
+       "G3_3"
+      ]
+     }
     }
    ]
   },
@@ -1207,10 +1667,20 @@
     {
      "text": "Troubled Camp ([b]Gwendolyn Albright[/b])",
      "reward": "Guaranteed Rare Gloves",
-     "optional": true
+     "optional": true,
+     "on": {
+      "talk": [
+       "Gwendolyn Albright"
+      ]
+     }
     },
     {
-     "text": "Find WP near [b]Venom Crypts[/b] \u2192 Enter [b]The Venom Crypts[/b]"
+     "text": "Find WP near [b]Venom Crypts[/b] \u2192 Enter [b]The Venom Crypts[/b]",
+     "on": {
+      "enter": [
+       "G3_4"
+      ]
+     }
     }
    ]
   },
@@ -1253,10 +1723,20 @@
     {
      "text": "[b]Varric[/b]: battle [b]Imperilled Encampment[/b]",
      "reward": "Lvl 35 \u00b7 225 Supplies \u00b7 340 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Ziggurat"
+      ]
+     }
     },
     {
-     "text": "Head to the [b]Infested Barrens[/b] (via the Jungle Ruins for now)"
+     "text": "Head to the [b]Infested Barrens[/b] (via the Jungle Ruins for now)",
+     "on": {
+      "enter": [
+       "G3_2_1"
+      ]
+     }
     }
    ]
   },
@@ -1273,7 +1753,12 @@
     {
      "text": "Troubled Camp ([b]Sebastian Carroway[/b])",
      "reward": "Guaranteed Rare Boots",
-     "optional": true
+     "optional": true,
+     "on": {
+      "talk": [
+       "Sebastian Carroway"
+      ]
+     }
     },
     {
      "text": "[b]Ant's Nest[/b]",
@@ -1282,7 +1767,12 @@
      "league": true
     },
     {
-     "text": "Enter [b]Chimeral Wetlands[/b]"
+     "text": "Enter [b]Chimeral Wetlands[/b]",
+     "on": {
+      "enter": [
+       "G3_5"
+      ]
+     }
     }
    ]
   },
@@ -1316,13 +1806,23 @@
     },
     {
      "text": "Enter [b]Temple of Chaos[/b] \u2192 take WP \u2192 return",
-     "reward": "2nd Ascendancy"
+     "reward": "2nd Ascendancy",
+     "on": {
+      "visit": [
+       "G3_10_Airlock"
+      ]
+     }
     },
     {
      "text": "Kill [b]Xyclucian, the Chimera[/b] \u2192 loot [b]Inscribed Ultimatum[/b]"
     },
     {
-     "text": "Enter [b]Jiquani's Machinarium[/b] behind boss"
+     "text": "Enter [b]Jiquani's Machinarium[/b] behind boss",
+     "on": {
+      "enter": [
+       "G3_6_1"
+      ]
+     }
     }
    ]
   },
@@ -1358,7 +1858,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Summon/talk [b]Alva[/b]"
+     "text": "Summon/talk [b]Alva[/b]",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     },
     {
      "text": "Loot [b]Small Soul Core[/b] \u2192 use on Stone Altar next to Alva"
@@ -1376,7 +1881,12 @@
      "area": "G3_6_1"
     },
     {
-     "text": "Open another door \u2192 enter [b]Jiquani's Sanctum[/b]"
+     "text": "Open another door \u2192 enter [b]Jiquani's Sanctum[/b]",
+     "on": {
+      "enter": [
+       "G3_6_2"
+      ]
+     }
     }
    ]
   },
@@ -1388,7 +1898,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Summon/talk [b]Alva[/b]"
+     "text": "Summon/talk [b]Alva[/b]",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     },
     {
      "text": "Loot 2 [b]Medium Soul Cores[/b], place in Generators"
@@ -1403,7 +1918,12 @@
      "text": "Back to start \u2192 click [b]Large Soul Core[/b] \u2192 kill [b]Zicoatl, Warden of the Core[/b] \u2192 loot core"
     },
     {
-     "text": "TP to the [b]Jungle Ruins[/b]"
+     "text": "TP to the [b]Jungle Ruins[/b]",
+     "on": {
+      "enter": [
+       "G3_3"
+      ]
+     }
     }
    ]
   },
@@ -1413,12 +1933,20 @@
    "area": "G3_3",
    "levels": "",
    "cue": "",
+   "after": [
+    "G3_6_2"
+   ],
    "steps": [
     {
      "text": "Use the [b]Large Soul Core[/b] on the [b]Stone Altar[/b] \u2192 resurfaces the [b]Matlan Waterways[/b] entrance"
     },
     {
-     "text": "Enter [b]The Matlan Waterways[/b]"
+     "text": "Enter [b]The Matlan Waterways[/b]",
+     "on": {
+      "enter": [
+       "G3_2_2"
+      ]
+     }
     }
    ]
   },
@@ -1446,7 +1974,12 @@
      "optional": true
     },
     {
-     "text": "Take the [b]Azak Bog[/b] side entrance (off the Waterways)"
+     "text": "Take the [b]Azak Bog[/b] side entrance (off the Waterways)",
+     "on": {
+      "enter": [
+       "G3_7"
+      ]
+     }
     }
    ]
   },
@@ -1490,18 +2023,38 @@
     {
      "text": "[b]Varric[/b]: battle [b]Azak Village[/b] \u2014 beat [b]Ixlitzi[/b] and [b]Jikatzi[/b]",
      "reward": "Lvl 38 \u00b7 275 Supplies \u00b7 402 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Carver"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Menacing Ritual Site[/b] \u2014 beat [b]Rakkar, the Frozen Talon[/b]",
      "reward": "Lvl 40 \u00b7 325 Supplies \u00b7 412 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Picts_Ritual"
+      ]
+     }
     },
     {
-     "text": "Downstairs \u2192 talk [b]Alva[/b]"
+     "text": "Downstairs \u2192 talk [b]Alva[/b]",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Drowned City[/b] (bottom exit)"
+     "text": "Enter [b]The Drowned City[/b] (bottom exit)",
+     "on": {
+      "enter": [
+       "G3_8"
+      ]
+     }
     }
    ]
   },
@@ -1513,10 +2066,20 @@
    "cue": "",
    "steps": [
     {
-     "text": "Find [b]Apex of Filth[/b] \u2192 take WP \u2192 return"
+     "text": "Find [b]Apex of Filth[/b] \u2192 take WP \u2192 return",
+     "on": {
+      "visit": [
+       "G3_11"
+      ]
+     }
     },
     {
-     "text": "Find [b]The Molten Vault[/b] \u2192 take WP \u2192 return"
+     "text": "Find [b]The Molten Vault[/b] \u2192 take WP \u2192 return",
+     "on": {
+      "visit": [
+       "G3_9"
+      ]
+     }
     },
     {
      "text": "[b]Drowned Quarters[/b] \u2014 hidden rooms/doors with rare monsters, gold & chests",
@@ -1524,7 +2087,13 @@
      "optional": true
     },
     {
-     "text": "TP to [b]The Molten Vault[/b] (1st char) or town"
+     "text": "TP to [b]The Molten Vault[/b] (1st char) or town",
+     "on": {
+      "enter": [
+       "G3_9",
+       "G3_11"
+      ]
+     }
     }
    ]
   },
@@ -1537,7 +2106,12 @@
    "steps": [
     {
      "text": "(1st char) Kill [b]Mektul, the Forgemaster[/b]",
-     "reward": "Forgemaster's Bench, Uncut Skill Gem Lv10, Artificer's Orb"
+     "reward": "Forgemaster's Bench, Uncut Skill Gem Lv10, Artificer's Orb",
+     "on": {
+      "fight": [
+       "Mektul, the Forgemaster"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -1555,7 +2129,12 @@
      "text": "Talk to [b]Oswald[/b]"
     },
     {
-     "text": "TP to [b]Apex of Filth[/b]"
+     "text": "TP to [b]Apex of Filth[/b]",
+     "on": {
+      "enter": [
+       "G3_11"
+      ]
+     }
     }
    ]
   },
@@ -1576,7 +2155,12 @@
      "league": true
     },
     {
-     "text": "Kill [b]Queen of Filth[/b] \u2192 loot [b]Temple Door Idol[/b]"
+     "text": "Kill [b]Queen of Filth[/b] \u2192 loot [b]Temple Door Idol[/b]",
+     "on": {
+      "fight": [
+       "The Queen of Filth"
+      ]
+     }
     },
     {
      "text": "TP back to town"
@@ -1591,10 +2175,20 @@
    "cue": "",
    "steps": [
     {
-     "text": "Downstairs \u2192 talk [b]Alva[/b]"
+     "text": "Downstairs \u2192 talk [b]Alva[/b]",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     },
     {
-     "text": "Door behind her \u2192 enter [b]Temple of Kopec[/b]"
+     "text": "Door behind her \u2192 enter [b]Temple of Kopec[/b]",
+     "on": {
+      "enter": [
+       "G3_12"
+      ]
+     }
     }
    ]
   },
@@ -1606,10 +2200,20 @@
    "cue": "",
    "steps": [
     {
-     "text": "Kill [b]Ketzuli, High Priest of the Sun[/b] (upstairs)"
+     "text": "Kill [b]Ketzuli, High Priest of the Sun[/b] (upstairs)",
+     "on": {
+      "fight": [
+       "Ketzuli, High Priest of the Sun"
+      ]
+     }
     },
     {
-     "text": "Talk [b]Alva[/b], wait for lore"
+     "text": "Talk [b]Alva[/b], wait for lore",
+     "on": {
+      "talk": [
+       "Alva"
+      ]
+     }
     }
    ]
   },
@@ -1624,7 +2228,12 @@
      "text": "Take the Gateway"
     },
     {
-     "text": "Downstairs \u2192 enter [b]Utzaal[/b]"
+     "text": "Downstairs \u2192 enter [b]Utzaal[/b]",
+     "on": {
+      "enter": [
+       "G3_14"
+      ]
+     }
     }
    ]
   },
@@ -1644,10 +2253,20 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Viper Napuatzi[/b]"
+     "text": "Kill [b]Viper Napuatzi[/b]",
+     "on": {
+      "fight": [
+       "Viper Napuatzi"
+      ]
+     }
     },
     {
-     "text": "Enter [b]Aggorat[/b]"
+     "text": "Enter [b]Aggorat[/b]",
+     "on": {
+      "enter": [
+       "G3_16"
+      ]
+     }
     }
    ]
   },
@@ -1676,7 +2295,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Black Chambers[/b] (top left of map)"
+     "text": "Enter [b]The Black Chambers[/b] (top left of map)",
+     "on": {
+      "enter": [
+       "G3_17"
+      ]
+     }
     }
    ]
   },
@@ -1688,7 +2312,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Kill [b]Doryani, Royal Thaumaturge[/b] (Act Boss)"
+     "text": "Kill [b]Doryani, Royal Thaumaturge[/b] (Act Boss)",
+     "on": {
+      "fight": [
+       "Doryani, Royal Thaumaturge"
+      ]
+     }
     },
     {
      "text": "Wait for loot (~30s)"
@@ -1708,10 +2337,20 @@
     {
      "text": "[b]Varric[/b]: battle [b]Foreboding Village[/b] \u2014 beat [b]Lythara, the Wayward Spear[/b]",
      "reward": "Lvl 44 \u00b7 375 Supplies \u00b7 549 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Picts_Village"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]Doryani[/b]"
+     "text": "Talk to [b]Doryani[/b]",
+     "on": {
+      "talk": [
+       "Doryani, Royal Thaumaturge"
+      ]
+     }
     },
     {
      "text": "Talk [b]Doryani[/b] again \u2192 [b]Alva[/b] \u2192 [b]Hooded One[/b] \u2192 [b]Alva[/b]"
@@ -1729,17 +2368,38 @@
      "text": "Talk to [b]Doryani[/b]"
     },
     {
-     "text": "Continue to town, talk to [b]Alva[/b] and [b]Rog[/b] \u2192 take the [b]Boat Charter[/b]"
+     "text": "Continue to town, talk to [b]Alva[/b] and [b]Rog[/b] \u2192 take the [b]Boat Charter[/b]",
+     "on": {
+      "talk": [
+       "Alva",
+       "Rog"
+      ]
+     }
     },
     {
      "text": "Talk to [b]Tujen[/b] \u2192 accept quest"
     },
     {
      "text": "Talk to [b]Farrow[/b] \u2192 accept The Runeseeker",
-     "reward": "Unlocks Verisium Anvil"
+     "reward": "Unlocks Verisium Anvil",
+     "on": {
+      "talk": [
+       "Farrow"
+      ]
+     }
     },
     {
-     "text": "Give the [b]Boat Charter[/b] to [b]Makoru[/b] on ship, choose destination"
+     "text": "Give the [b]Boat Charter[/b] to [b]Makoru[/b] on ship, choose destination",
+     "on": {
+      "enter": [
+       "G4_3_1",
+       "G4_7",
+       "G4_5_1",
+       "G4_1_1",
+       "G4_4_1",
+       "G4_2_1"
+      ]
+     }
     }
    ]
   },
@@ -1769,7 +2429,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Singing Caverns[/b]"
+     "text": "Enter [b]Singing Caverns[/b]",
+     "on": {
+      "enter": [
+       "G4_3_2"
+      ]
+     }
     }
    ]
   },
@@ -1786,10 +2451,20 @@
     },
     {
      "text": "Kill [b]Diamora, Song of Death[/b]",
-     "reward": "Fragment"
+     "reward": "Fragment",
+     "on": {
+      "fight": [
+       "Diamora, the Song of Death"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]Hooded One[/b], TP to town"
+     "text": "Talk to [b]Hooded One[/b], TP to town",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     }
    ]
   },
@@ -1825,7 +2500,12 @@
      "reward": "Fragment"
     },
     {
-     "text": "Talk to [b]Hooded One[/b], TP, sail next"
+     "text": "Talk to [b]Hooded One[/b], TP, sail next",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     }
    ]
   },
@@ -1847,7 +2527,12 @@
      "text": "Kill [b]Veron, Eternal Vivisector[/b]",
      "reward": "Recruits",
      "optional": true,
-     "league": true
+     "league": true,
+     "on": {
+      "fight": [
+       "Veron, Eternal Vivisector"
+      ]
+     }
     },
     {
      "text": "Open Chapel, kill [b]Forael[/b], use [b]Goddess of Justice[/b]",
@@ -1859,7 +2544,12 @@
      "area": "G4_5_1"
     },
     {
-     "text": "Enter [b]Solitary Confinement[/b]"
+     "text": "Enter [b]Solitary Confinement[/b]",
+     "on": {
+      "enter": [
+       "G4_5_2"
+      ]
+     }
     }
    ]
   },
@@ -1872,7 +2562,12 @@
    "steps": [
     {
      "text": "Summon [b]Varric[/b] at the [b]Blood Basin[/b] (Blood Behind Bars)",
-     "league": true
+     "league": true,
+     "on": {
+      "fight": [
+       "Sanguar Acolyte"
+      ]
+     }
     },
     {
      "text": "[b]Ichor of Isolation[/b]",
@@ -1882,10 +2577,20 @@
     },
     {
      "text": "Kill [b]The Prisoner[/b]",
-     "reward": "Fragment"
+     "reward": "Fragment",
+     "on": {
+      "fight": [
+       "The Prisoner"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]Hooded One[/b], sail to [b]Isle of Kin[/b]"
+     "text": "Talk to [b]Hooded One[/b], sail to [b]Isle of Kin[/b]",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     }
    ]
   },
@@ -1915,7 +2620,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Volcanic Warrens[/b]"
+     "text": "Enter [b]Volcanic Warrens[/b]",
+     "on": {
+      "enter": [
+       "G4_1_2"
+      ]
+     }
     }
    ]
   },
@@ -1932,11 +2642,21 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Krutog, Lord of Kin[/b] ([b]The Tyrant Throne[/b])"
+     "text": "Kill [b]Krutog, Lord of Kin[/b] ([b]The Tyrant Throne[/b])",
+     "on": {
+      "fight": [
+       "Krutog, Lord of Kin"
+      ]
+     }
     },
     {
      "text": "Open [b]Matiki[/b]'s cage, then talk to him on the ship",
-     "reward": "Unlocks Eye of Hinekora"
+     "reward": "Unlocks Eye of Hinekora",
+     "on": {
+      "talk": [
+       "Matiki"
+      ]
+     }
     },
     {
      "text": "TP to [b]Kingsmarch[/b]"
@@ -1944,22 +2664,42 @@
     {
      "text": "[b]Varric[/b]: battle [b]Lost Men Ritual Site[/b] \u2014 beat [b]Tek Bor Gug, the Bonemancer[/b]",
      "reward": "Lvl 47 \u00b7 375 Supplies \u00b7 725 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_LostMen_Ritual"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Embattled Tribe[/b]",
      "reward": "Lvl 47 \u00b7 375 Supplies \u00b7 761 Power",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Karui_Defence"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Kinfolk Bestiary[/b] \u2014 beat [b]Gilgakire, the Sand Stalker[/b]",
      "reward": "Lvl 47 \u00b7 375 Supplies \u00b7 769 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_GoblinCamp"
+      ]
+     }
     },
     {
      "text": "[b]Varric[/b]: battle [b]Raider Village[/b]",
      "reward": "Lvl 47 \u00b7 475 Supplies \u00b7 801 Power \u00b7 Catapult",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Karui_Offence"
+      ]
+     }
     }
    ]
   },
@@ -1971,7 +2711,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Matiki[/b] at the well (he's at the well, not in town), click well"
+     "text": "Talk to [b]Matiki[/b] at the well (he's at the well, not in town), click well",
+     "on": {
+      "talk": [
+       "Matiki"
+      ]
+     }
     },
     {
      "text": "Chest behind waterfall",
@@ -1979,7 +2724,14 @@
      "optional": true
     },
     {
-     "text": "Complete the 3 Tests of Mettle: [b]Kaom[/b], [b]Maata[/b] and [b]Rakiata[/b]"
+     "text": "Complete the 3 Tests of Mettle: [b]Kaom[/b], [b]Maata[/b] and [b]Rakiata[/b]",
+     "on": {
+      "talk": [
+       "Kaom",
+       "Maata",
+       "Rakiata"
+      ]
+     }
     },
     {
      "text": "[b]Silent Hall[/b] altar (Pay Respects), talk to [b]Navali[/b]",
@@ -1991,7 +2743,12 @@
      "area": "G4_4_1"
     },
     {
-     "text": "Enter [b]Halls of the Dead[/b]"
+     "text": "Enter [b]Halls of the Dead[/b]",
+     "on": {
+      "enter": [
+       "G4_4_2"
+      ]
+     }
     }
    ]
   },
@@ -2012,10 +2769,20 @@
      "area": "G4_4_2"
     },
     {
-     "text": "Fight [b]Yama the White[/b] (low life pool \u2014 easy stun) \u2192 loot the [b]Silver Coin[/b]"
+     "text": "Fight [b]Yama the White[/b] (low life pool \u2014 easy stun) \u2192 loot the [b]Silver Coin[/b]",
+     "on": {
+      "fight": [
+       "Yama The White"
+      ]
+     }
     },
     {
-     "text": "Enter [b]Trial of Ancestors[/b]"
+     "text": "Enter [b]Trial of Ancestors[/b]",
+     "on": {
+      "enter": [
+       "G4_4_3"
+      ]
+     }
     }
    ]
   },
@@ -2036,7 +2803,12 @@
      "area": "G4_4_3"
     },
     {
-     "text": "TP, sail to [b]Kedge Bay[/b]"
+     "text": "TP, sail to [b]Kedge Bay[/b]",
+     "on": {
+      "enter": [
+       "G4_2_1"
+      ]
+     }
     }
    ]
   },
@@ -2070,7 +2842,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Journey's End[/b]"
+     "text": "Enter [b]Journey's End[/b]",
+     "on": {
+      "enter": [
+       "G4_2_2"
+      ]
+     }
     }
    ]
   },
@@ -2082,16 +2859,36 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Tujen[/b]"
+     "text": "Talk to [b]Tujen[/b]",
+     "on": {
+      "talk": [
+       "Tujen"
+      ]
+     }
     },
     {
-     "text": "Kill [b]Captain Hartlin[/b], loot [b]Verisium[/b]"
+     "text": "Kill [b]Captain Hartlin[/b], loot [b]Verisium[/b]",
+     "on": {
+      "fight": [
+       "Captain Hartlin"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]Freya Hartlin[/b]"
+     "text": "Talk to [b]Freya Hartlin[/b]",
+     "on": {
+      "talk": [
+       "Freya Hartlin"
+      ]
+     }
     },
     {
-     "text": "Town \u2192 [b]Dannig[/b] \u2192 [b]Verisium Spikes[/b]"
+     "text": "Town \u2192 [b]Dannig[/b] \u2192 [b]Verisium Spikes[/b]",
+     "on": {
+      "visit": [
+       "G4_town"
+      ]
+     }
     },
     {
      "text": "Back to Journey's End \u2192 [b]Freya[/b]"
@@ -2118,7 +2915,13 @@
    "cue": "",
    "steps": [
     {
-     "text": "Give 4 maps to [b]Makoru[/b] \u2192 sail \u2192 [b]Dannig[/b] \u2192 Expedition \u2192 [b]Deserted Post[/b] \u2192 summon [b]Farrow[/b]"
+     "text": "Give 4 maps to [b]Makoru[/b] \u2192 sail \u2192 [b]Dannig[/b] \u2192 Expedition \u2192 [b]Deserted Post[/b] \u2192 summon [b]Farrow[/b]",
+     "on": {
+      "talk": [
+       "Dannig",
+       "Farrow"
+      ]
+     }
     },
     {
      "text": "[b]Remote Station[/b]",
@@ -2136,7 +2939,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "[b]Missionari Lorandis[/b] \u2192 follow \u2192 destroy shield"
+     "text": "[b]Missionari Lorandis[/b] \u2192 follow \u2192 destroy shield",
+     "on": {
+      "talk": [
+       "Missionary Lorandis"
+      ]
+     }
     },
     {
      "text": "[b]Evening / Morning Bells[/b]",
@@ -2144,7 +2952,12 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Torvian[/b] \u2192 enter [b]Excavation[/b]"
+     "text": "Kill [b]Torvian[/b] \u2192 enter [b]Excavation[/b]",
+     "on": {
+      "enter": [
+       "G4_10"
+      ]
+     }
     }
    ]
   },
@@ -2156,14 +2969,24 @@
    "cue": "",
    "steps": [
     {
-     "text": "Kill [b]Benedictus[/b] ([b]Precursor Forge[/b]), talk to [b]Hooded One[/b]"
+     "text": "Kill [b]Benedictus[/b] ([b]Precursor Forge[/b]), talk to [b]Hooded One[/b]",
+     "on": {
+      "fight": [
+       "Benedictus, First Herald of Utopia"
+      ]
+     }
     },
     {
      "text": "[b]Excavated Cache[/b] at the checkpoint (loot)",
      "optional": true
     },
     {
-     "text": "TP to [b]Kingsmarch[/b] \u2192 talk to [b]Rhodri[/b] to sail to [b]Ngakanu[/b]"
+     "text": "TP to [b]Kingsmarch[/b] \u2192 talk to [b]Rhodri[/b] to sail to [b]Ngakanu[/b]",
+     "on": {
+      "enter": [
+       "G4_11_1b"
+      ]
+     }
     }
    ]
   },
@@ -2183,7 +3006,12 @@
      "optional": true
     },
     {
-     "text": "Enter [b]Heart of the Tribe[/b]"
+     "text": "Enter [b]Heart of the Tribe[/b]",
+     "on": {
+      "enter": [
+       "G4_11_2"
+      ]
+     }
     }
    ]
   },
@@ -2199,10 +3027,20 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Tavakai[/b] (Final Act 4 Boss), talk to him"
+     "text": "Kill [b]Tavakai[/b] (Final Act 4 Boss), talk to him",
+     "on": {
+      "fight": [
+       "Tavakai"
+      ]
+     }
     },
     {
-     "text": "Return, talk to [b]Hooded One[/b] \u2192 unlocks Act V"
+     "text": "Return, talk to [b]Hooded One[/b] \u2192 unlocks Act V",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     }
    ]
   },
@@ -2214,10 +3052,20 @@
    "cue": "",
    "steps": [
     {
-     "text": "In [b]Kingsmarch[/b], talk to the [b]Hooded One[/b], then [b]Makoru[/b] on the ship \u2192 sail to [b]Oriath[/b]"
+     "text": "In [b]Kingsmarch[/b], talk to the [b]Hooded One[/b], then [b]Makoru[/b] on the ship \u2192 sail to [b]Oriath[/b]",
+     "on": {
+      "enter": [
+       "G5_1"
+      ]
+     }
     },
     {
-     "text": "Talk to the [b]Hooded One[/b], free the [b]Stranded Man[/b] at [b]Turncoat's Landing[/b] (it is [b]Cedrus[/b]) and talk to him"
+     "text": "Talk to the [b]Hooded One[/b], free the [b]Stranded Man[/b] at [b]Turncoat's Landing[/b] (it is [b]Cedrus[/b]) and talk to him",
+     "on": {
+      "talk": [
+       "Cedrus"
+      ]
+     }
     },
     {
      "text": "[b]Naval Boatshed[/b]: [b]Admiral Korvan, the Festering[/b]",
@@ -2230,7 +3078,12 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Odyg, the Watch Sergeant[/b] \u2192 up the steps to [b]The Hideaway[/b]"
+     "text": "Kill [b]Odyg, the Watch Sergeant[/b] \u2192 up the steps to [b]The Hideaway[/b]",
+     "on": {
+      "enter": [
+       "G5_town"
+      ]
+     }
     }
    ]
   },
@@ -2242,14 +3095,29 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Cedrus[/b] and the [b]Hooded One[/b]"
+     "text": "Talk to [b]Cedrus[/b] and the [b]Hooded One[/b]",
+     "on": {
+      "talk": [
+       "Cedrus"
+      ]
+     }
     },
     {
-     "text": "Talk to [b]Elwynian[/b] \u2192 accept Restoring the Supply (the +5% Life quest)"
+     "text": "Talk to [b]Elwynian[/b] \u2192 accept Restoring the Supply (the +5% Life quest)",
+     "on": {
+      "talk": [
+       "Elwynian"
+      ]
+     }
     },
     {
      "text": "Talk to [b]Varric[/b] \u2192 A Call to Arms and Eternal Servants: the four Act V battles",
-     "league": true
+     "league": true,
+     "on": {
+      "talk": [
+       "Varric"
+      ]
+     }
     }
    ]
   },
@@ -2267,7 +3135,12 @@
     },
     {
      "text": "[b]Humble Convent[/b]: [b]Constance, Disgraced Nun[/b] (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Constance, Disgraced Nun"
+      ]
+     }
     },
     {
      "text": "[b]Hanging Yard[/b]: rare pack among the cages (loot)",
@@ -2276,10 +3149,20 @@
     {
      "text": "[b]The Orphanage[/b]: [b]Ursea, Matron of the Slumborn[/b]",
      "reward": "Support Gem 4",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Ursea, Matron of the Slumborn"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Cisterns[/b] \u2014 the entrance is just past [b]The Orphanage[/b]"
+     "text": "Enter [b]The Cisterns[/b] \u2014 the entrance is just past [b]The Orphanage[/b]",
+     "on": {
+      "enter": [
+       "G5_3_1"
+      ]
+     }
     }
    ]
   },
@@ -2305,7 +3188,12 @@
      "text": "Kill [b]The Vermin Lord[/b]"
     },
     {
-     "text": "Climb the ladder to [b]Plaza of Patrons[/b], tag the waypoint, TP to [b]The Hideaway[/b]"
+     "text": "Climb the ladder to [b]Plaza of Patrons[/b], tag the waypoint, TP to [b]The Hideaway[/b]",
+     "on": {
+      "visit": [
+       "G5_5"
+      ]
+     }
     }
    ]
   },
@@ -2327,7 +3215,12 @@
     },
     {
      "text": "[b]Enslavement Quarry[/b] (Lvl 55) \u2014 beat [b]Valen, the Dread Carnifex[/b] for the key to the treasury",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_QuarryCamp"
+      ]
+     }
     }
    ]
   },
@@ -2340,14 +3233,24 @@
    "steps": [
     {
      "text": "[b]Gallery of Heroes[/b] (Sculptor's Courtyard): [b]Gnaeus, the Fell Sculptor[/b] + chests (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Gnaeus, the Fell Sculptor"
+      ]
+     }
     },
     {
      "text": "[b]Reverent Fountain[/b], next to the [b]Eternal Pantheon[/b] entrance: [b]The Profane Colossus[/b] (loot)",
      "optional": true
     },
     {
-     "text": "At the [b]Grand Arena[/b] gate, summon [b]Cedrus[/b] \u2192 accept Dear Veronica, enter the arena"
+     "text": "At the [b]Grand Arena[/b] gate, summon [b]Cedrus[/b] \u2192 accept Dear Veronica, enter the arena",
+     "on": {
+      "enter": [
+       "G5_6"
+      ]
+     }
     }
    ]
   },
@@ -2361,7 +3264,12 @@
     {
      "text": "A Survivor\u2026? \u2014 [b]Cassius, the Wounded[/b], pinned to a wall: take his gear",
      "reward": "Full random set",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Cassius, the Wounded"
+      ]
+     }
     },
     {
      "text": "Beasts of the Arena: [b]Radafilk[/b], [b]Eridon[/b] and [b]Barok[/b]",
@@ -2369,7 +3277,12 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Thrax, Cyclops of Trarthus[/b] ([b]Dais of Valour[/b]), pick up [b]Veronica[/b]"
+     "text": "Kill [b]Thrax, Cyclops of Trarthus[/b] ([b]Dais of Valour[/b]), pick up [b]Veronica[/b]",
+     "on": {
+      "fight": [
+       "Thrax, Cyclops of Trarthus"
+      ]
+     }
     },
     {
      "text": "TP to [b]The Hideaway[/b], give [b]Veronica[/b] to [b]Cedrus[/b], read the [b]Book of Specialisation[/b]",
@@ -2381,7 +3294,12 @@
      "area": "G5_6"
     },
     {
-     "text": "Back to [b]Plaza of Patrons[/b], enter the [b]Eternal Pantheon[/b]"
+     "text": "Back to [b]Plaza of Patrons[/b], enter the [b]Eternal Pantheon[/b]",
+     "on": {
+      "enter": [
+       "G5_7"
+      ]
+     }
     }
    ]
   },
@@ -2406,10 +3324,20 @@
      "optional": true
     },
     {
-     "text": "[b]Temple of Innocence[/b]: summon [b]Cedrus[/b] and the [b]Hooded One[/b], talk to [b]Innocence[/b]"
+     "text": "[b]Temple of Innocence[/b]: summon [b]Cedrus[/b] and the [b]Hooded One[/b], talk to [b]Innocence[/b]",
+     "on": {
+      "talk": [
+       "Innocence"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Hallowed Tombs[/b]"
+     "text": "Enter [b]The Hallowed Tombs[/b]",
+     "on": {
+      "enter": [
+       "G5_8_1"
+      ]
+     }
     }
    ]
   },
@@ -2438,7 +3366,12 @@
      "league": true
     },
     {
-     "text": "Enter the [b]Blighted Crypt[/b]"
+     "text": "Enter the [b]Blighted Crypt[/b]",
+     "on": {
+      "enter": [
+       "G5_8_2"
+      ]
+     }
     }
    ]
   },
@@ -2450,7 +3383,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Summon [b]Elwynian[/b] at the entrance"
+     "text": "Summon [b]Elwynian[/b] at the entrance",
+     "on": {
+      "talk": [
+       "Elwynian"
+      ]
+     }
     },
     {
      "text": "[b]Luminous Nest[/b]: [b]Furious Broodmother[/b]",
@@ -2475,7 +3413,12 @@
      "reward": "Skill Gem 14"
     },
     {
-     "text": "Back to [b]The Hallowed Tombs[/b], enter the [b]Gardens of Cecilia[/b]"
+     "text": "Back to [b]The Hallowed Tombs[/b], enter the [b]Gardens of Cecilia[/b]",
+     "on": {
+      "enter": [
+       "G5_9"
+      ]
+     }
     }
    ]
   },
@@ -2501,7 +3444,12 @@
      "optional": true
     },
     {
-     "text": "Enter the [b]Fallen Estates[/b]"
+     "text": "Enter the [b]Fallen Estates[/b]",
+     "on": {
+      "enter": [
+       "G5_10"
+      ]
+     }
     }
    ]
   },
@@ -2521,10 +3469,20 @@
     },
     {
      "text": "[b]Ayon, Gemling Commander[/b], just before the [b]Sealed Gate[/b] (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Ayon, Gemling Commander"
+      ]
+     }
     },
     {
-     "text": "Enter the [b]Den of Pleasure[/b]"
+     "text": "Enter the [b]Den of Pleasure[/b]",
+     "on": {
+      "enter": [
+       "G5_4"
+      ]
+     }
     }
    ]
   },
@@ -2537,7 +3495,12 @@
    "steps": [
     {
      "text": "[b]Madam's Quarters[/b]: [b]Madam Valora[/b] (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Madam Valora"
+      ]
+     }
     },
     {
      "text": "[b]Theater of Flesh[/b]: kill [b]Armando, the Showman[/b], read the [b]Book of Specialisation[/b]",
@@ -2549,7 +3512,12 @@
      "area": "G5_4"
     },
     {
-     "text": "Back to [b]Fallen Estates[/b]: at the [b]Sealed Gate[/b], summon [b]Cedrus[/b] and [b]Elwynian[/b] \u2192 [b]Estate of the High Templar[/b]"
+     "text": "Back to [b]Fallen Estates[/b]: at the [b]Sealed Gate[/b], summon [b]Cedrus[/b] and [b]Elwynian[/b] \u2192 [b]Estate of the High Templar[/b]",
+     "on": {
+      "enter": [
+       "G5_11"
+      ]
+     }
     }
    ]
   },
@@ -2561,7 +3529,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to [b]Elwynian[/b], collect the 4 [b]Busts[/b] \u2014 two on each floor"
+     "text": "Talk to [b]Elwynian[/b], collect the 4 [b]Busts[/b] \u2014 two on each floor",
+     "on": {
+      "talk": [
+       "Elwynian"
+      ]
+     }
     },
     {
      "text": "[b]Gemling Apparatus[/b], ground floor by a checkpoint",
@@ -2582,10 +3555,20 @@
     },
     {
      "text": "[b]Garrisoned Estate[/b] (Lvl 58, from [b]Varric[/b]) \u2014 beat [b]Tirox, Gemling Commander[/b] for the key to the treasury",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_EstateSiege"
+      ]
+     }
     },
     {
-     "text": "Enter [b]The Undercroft[/b]"
+     "text": "Enter [b]The Undercroft[/b]",
+     "on": {
+      "enter": [
+       "G5_12"
+      ]
+     }
     }
    ]
   },
@@ -2598,12 +3581,22 @@
    "steps": [
     {
      "text": "[b]Makeshift Prison[/b]: free the [b]Deranged Man[/b] ([b]Rafe[/b]) \u2192 The Rat Eater",
-     "optional": true
+     "optional": true,
+     "on": {
+      "talk": [
+       "Deranged Man"
+      ]
+     }
     },
     {
      "text": "WP to [b]The Cisterns[/b]: hidden wall switch near the waypoint \u2192 [b]Rafe's Stash[/b]",
      "reward": "Spirit Gem 13",
-     "optional": true
+     "optional": true,
+     "on": {
+      "visit": [
+       "G5_3_1"
+      ]
+     }
     },
     {
      "text": "[b]Pottery Storage[/b]: break the [b]Suspicious Vase[/b], kill [b]Bloodbilge[/b] (loot)",
@@ -2619,7 +3612,12 @@
      "optional": true
     },
     {
-     "text": "Enter the [b]Cradle of the Nine[/b]"
+     "text": "Enter the [b]Cradle of the Nine[/b]",
+     "on": {
+      "enter": [
+       "G5_13"
+      ]
+     }
     }
    ]
   },
@@ -2631,7 +3629,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Summon [b]Cedrus[/b], then witness the Choosing Ceremony"
+     "text": "Summon [b]Cedrus[/b], then witness the Choosing Ceremony",
+     "on": {
+      "talk": [
+       "Cedrus"
+      ]
+     }
     },
     {
      "text": "[b]Children's Library[/b]: [b]Twilight Doctrine[/b] in a lower bookshelf",
@@ -2644,13 +3647,23 @@
     },
     {
      "text": "[b]Headmaster's Office[/b]: [b]Rector Austerus[/b] (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Rector Austerus"
+      ]
+     }
     },
     {
      "text": "Talk to [b]Essie, the Missing Child[/b], kill [b]Paulius, Protector of the Nine[/b]"
     },
     {
-     "text": "Investigate the [b]Ancient Sarcophagus[/b], talk to [b]Innocence[/b] and the [b]Hooded One[/b] \u2192 enter [b]The Procession Hall[/b]"
+     "text": "Investigate the [b]Ancient Sarcophagus[/b], talk to [b]Innocence[/b] and the [b]Hooded One[/b] \u2192 enter [b]The Procession Hall[/b]",
+     "on": {
+      "enter": [
+       "G5_14"
+      ]
+     }
     }
    ]
   },
@@ -2667,14 +3680,29 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Nero, Pontifex of Utopia[/b] ([b]Pulpit of Tomorrow[/b])"
+     "text": "Kill [b]Nero, Pontifex of Utopia[/b] ([b]Pulpit of Tomorrow[/b])",
+     "on": {
+      "fight": [
+       "Nero, Pontifex of Utopia"
+      ]
+     }
     },
     {
      "text": "Truth's Hand (Display of Heresy): [b]Sicarius, Hand of Truth[/b] (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Sicarius, Hand of Truth"
+      ]
+     }
     },
     {
-     "text": "Enter the [b]Noble Terraces[/b]"
+     "text": "Enter the [b]Noble Terraces[/b]",
+     "on": {
+      "enter": [
+       "G5_15"
+      ]
+     }
     }
    ]
   },
@@ -2691,25 +3719,55 @@
      "optional": true
     },
     {
-     "text": "Witness [b]Lumerius[/b]' speech"
+     "text": "Witness [b]Lumerius[/b]' speech",
+     "on": {
+      "talk": [
+       "Lumerius"
+      ]
+     }
     },
     {
      "text": "[b]Sicarius, Hand of Truth[/b] again (loot) \u2014 clear his minions first",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Sicarius, Hand of Truth"
+      ]
+     }
     },
     {
-     "text": "Kill [b]Magnus, Gavel of the Saviour[/b] ([b]Gatehouse[/b]), pull the lever to open the [b]Sea Gate[/b]"
+     "text": "Kill [b]Magnus, Gavel of the Saviour[/b] ([b]Gatehouse[/b]), pull the lever to open the [b]Sea Gate[/b]",
+     "on": {
+      "fight": [
+       "Magnus, Gavel of the Saviour"
+      ]
+     }
     },
     {
      "text": "[b]Twilight Watchtower[/b] (Lvl 60, from [b]Varric[/b]) \u2014 beat [b]Pruvius, the Unbroken[/b] for the key to the treasury",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Docks"
+      ]
+     }
     },
     {
      "text": "[b]Heretical Temple[/b] (Lvl 60, from [b]Varric[/b]) \u2014 beat [b]Kyros, the Ruptured[/b] for the key to the treasury",
-     "league": true
+     "league": true,
+     "on": {
+      "clear": [
+       "Conquerors_Temples"
+      ]
+     }
     },
     {
-     "text": "Enter the [b]Square of the Saviour[/b]"
+     "text": "Enter the [b]Square of the Saviour[/b]",
+     "on": {
+      "enter": [
+       "G5_16"
+      ]
+     }
     }
    ]
   },
@@ -2721,7 +3779,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Talk to the [b]Hooded One[/b] at the waypoint"
+     "text": "Talk to the [b]Hooded One[/b] at the waypoint",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     },
     {
      "text": "[b]Twilight Bureaus[/b] \u2014 easy-to-miss door in a plaza wall near a checkpoint, rare chest (loot)",
@@ -2729,13 +3792,28 @@
     },
     {
      "text": "[b]Tiberius, the Fervent Martyr[/b], on the street to the arena (loot)",
-     "optional": true
+     "optional": true,
+     "on": {
+      "fight": [
+       "Tiberius, the Fervent Martyr"
+      ]
+     }
     },
     {
-     "text": "Kill [b]Lumerius, the Saviour[/b] (Final Act 5 Boss)"
+     "text": "Kill [b]Lumerius, the Saviour[/b] (Final Act 5 Boss)",
+     "on": {
+      "fight": [
+       "Lumerius, the Saviour"
+      ]
+     }
     },
     {
-     "text": "Watch [b]Oriana[/b] and the Beast \u2192 Act VI starts in [b]All That Remains[/b]"
+     "text": "Watch [b]Oriana[/b] and the Beast \u2192 Act VI starts in [b]All That Remains[/b]",
+     "on": {
+      "enter": [
+       "G6_town"
+      ]
+     }
     }
    ]
   },
@@ -2751,7 +3829,12 @@
      "reward": "Exalted + gear"
     },
     {
-     "text": "Talk to the [b]Hooded One[/b], enter the [b]Corrupted Expanse[/b]"
+     "text": "Talk to the [b]Hooded One[/b], enter the [b]Corrupted Expanse[/b]",
+     "on": {
+      "enter": [
+       "G6_1"
+      ]
+     }
     }
    ]
   },
@@ -2763,7 +3846,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Tag the waypoint, talk to the [b]Hooded One[/b]"
+     "text": "Tag the waypoint, talk to the [b]Hooded One[/b]",
+     "on": {
+      "talk": [
+       "The Hooded One"
+      ]
+     }
     }
    ]
   },
@@ -2777,17 +3865,32 @@
     {
      "text": "[b]Court of the Sacred Waters[/b]: talk to [b]Kaladi, the Water Priestess[/b]",
      "reward": "Pick 1 free Unique",
-     "optional": true
+     "optional": true,
+     "on": {
+      "talk": [
+       "Kaladi, the Water Priestess"
+      ]
+     }
     },
     {
      "text": "[b]Asala's Ambition[/b]: walk up to the statue to wake the [b]Reverent Warden[/b] (loot)",
      "optional": true
     },
     {
-     "text": "Kill [b]Asala, the Divine Sekhema[/b] ([b]Dream of Worship[/b])"
+     "text": "Kill [b]Asala, the Divine Sekhema[/b] ([b]Dream of Worship[/b])",
+     "on": {
+      "fight": [
+       "Asala, the Divine Sekhema"
+      ]
+     }
     },
     {
-     "text": "Open the [b]Cocoon[/b], talk to [b]Asala[/b] (now gambles in town), back to the [b]Corrupted Expanse[/b]"
+     "text": "Open the [b]Cocoon[/b], talk to [b]Asala[/b] (now gambles in town), back to the [b]Corrupted Expanse[/b]",
+     "on": {
+      "enter": [
+       "G6_1"
+      ]
+     }
     }
    ]
   },
@@ -2803,10 +3906,20 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Doryani, the Prodigium[/b] ([b]Dream of Eternity[/b])"
+     "text": "Kill [b]Doryani, the Prodigium[/b] ([b]Dream of Eternity[/b])",
+     "on": {
+      "fight": [
+       "Doryani, the Prodigium"
+      ]
+     }
     },
     {
-     "text": "Open the [b]Cocoon[/b], talk to [b]Doryani[/b] (now sells caster gear and jewellery in town), back to the [b]Corrupted Expanse[/b]"
+     "text": "Open the [b]Cocoon[/b], talk to [b]Doryani[/b] (now sells caster gear and jewellery in town), back to the [b]Corrupted Expanse[/b]",
+     "on": {
+      "enter": [
+       "G6_1"
+      ]
+     }
     }
    ]
   },
@@ -2823,10 +3936,20 @@
      "optional": true
     },
     {
-     "text": "Kill [b]Tavakai, the Ngakuramakoi[/b] ([b]Dream of Legacy[/b])"
+     "text": "Kill [b]Tavakai, the Ngakuramakoi[/b] ([b]Dream of Legacy[/b])",
+     "on": {
+      "fight": [
+       "Tavakai, The Ngakuramakoi"
+      ]
+     }
     },
     {
-     "text": "Open the [b]Cocoon[/b], talk to [b]Tavakai[/b] (now sells martial weapons in town), back to the [b]Corrupted Expanse[/b]"
+     "text": "Open the [b]Cocoon[/b], talk to [b]Tavakai[/b] (now sells martial weapons in town), back to the [b]Corrupted Expanse[/b]",
+     "on": {
+      "enter": [
+       "G6_1"
+      ]
+     }
     }
    ]
   },
@@ -2836,9 +3959,19 @@
    "area": "G6_1",
    "levels": "",
    "cue": "",
+   "after": [
+    "G6_2",
+    "G6_3",
+    "G6_4"
+   ],
    "steps": [
     {
-     "text": "With all three freed, talk to the [b]Hooded One[/b] \u2192 enter [b]Oriana's Dream[/b], next to the waypoint"
+     "text": "With all three freed, talk to the [b]Hooded One[/b] \u2192 enter [b]Oriana's Dream[/b], next to the waypoint",
+     "on": {
+      "enter": [
+       "G6_5"
+      ]
+     }
     }
    ]
   },
@@ -2850,7 +3983,12 @@
    "cue": "",
    "steps": [
     {
-     "text": "Find [b]Oriana[/b] and hear her story out"
+     "text": "Find [b]Oriana[/b] and hear her story out",
+     "on": {
+      "talk": [
+       "Oriana"
+      ]
+     }
     },
     {
      "text": "Kill [b]Oriana, the Fractured[/b] ([b]Church of the Fractured[/b]), read the [b]Book of Specialisation[/b]",
@@ -2862,7 +4000,12 @@
      "area": "G6_5"
     },
     {
-     "text": "Leave through the broken church wall \u2192 [b]Domain of the Beast[/b]"
+     "text": "Leave through the broken church wall \u2192 [b]Domain of the Beast[/b]",
+     "on": {
+      "enter": [
+       "G6_6_1"
+      ]
+     }
     }
    ]
   },
@@ -2878,7 +4021,12 @@
      "optional": true
     },
     {
-     "text": "Open the [b]Loose Membrane[/b] at the far end \u2192 [b]Nexus of Nightmare[/b]"
+     "text": "Open the [b]Loose Membrane[/b] at the far end \u2192 [b]Nexus of Nightmare[/b]",
+     "on": {
+      "enter": [
+       "G6_6_2"
+      ]
+     }
     }
    ]
   },
@@ -2897,7 +4045,12 @@
      "text": "Open the [b]Loose Membrane[/b], kill [b]The Beast[/b] (Final Campaign Boss)"
     },
     {
-     "text": "Open [b]The Beast's Loot[/b], talk to [b]Doryani[/b]"
+     "text": "Open [b]The Beast's Loot[/b], talk to [b]Doryani[/b]",
+     "on": {
+      "enter": [
+       "G_Endgame_Town"
+      ]
+     }
     }
    ]
   },

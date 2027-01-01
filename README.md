@@ -167,10 +167,17 @@ Turn it on in the guides window or the settings. An overlay then shows the steps
 zone you're in and goes away once you reach maps. It follows the game's own log file:
 
 - **Zones, level-ups and passive points** are logged, so those steps tick themselves.
-  Steps you leave behind are ticked as you move on.
+  Do them in any order: each step waits for its own event, and the guide shows the steps of
+  the zone you're in. Zones you leave early stay open for when you come back.
+- **"Take the waypoint and return"** steps tick when you come back. If you stay longer than
+  that takes, the guide moves on to the new zone.
+- **Bosses** aren't logged when they die. One in a side area, such as the Tomb of the Consort,
+  counts once you leave after the fight. Other steps without an event are ticked when you
+  finish the zone.
 - **Resistances, spirit, life and mana** aren't logged, so it asks. **Ctrl+N** says you
   have it, and otherwise ticks the next step.
 - **Conversations** tick themselves if the game's option to output dialogue to chat is on.
+  With it on, the guide also knows whether you met a side area's boss.
 
 If you leave a zone without a permanent reward, a warning shows up a minute later. **Check
 for missing rewards** in the guide lists what a character lacks and how to get it, and

@@ -1,6 +1,7 @@
 """Following the campaign from the game's log."""
 
 import itertools
+import re
 import sys
 import tempfile
 import time
@@ -26,9 +27,27 @@ def area(name, level=1):
     return line(f'Generating level {level} area "{name}" with seed 99', "DEBUG")
 
 
-def visit(run, *areas):
-    for name in areas:
-        run.take(Event("area", START, name))
+def visit(run, *areas, stay=100):
+    """Goes to each area in turn and stays there. An area can come with its own number of seconds."""
+    for row in areas:
+        name, seconds = row if isinstance(row, tuple) else (row, stay)
+        now = max(run.played, START)
+        run.take(Event("area", now, name))
+        run.played = now + seconds
+        run.wait(run.played)
+
+
+def say(run, name):
+    run.take(Event("speech", run.played, name))
+
+
+def place(title):
+    return next(i for i, section in enumerate(know.route()) if section.title == title)
+
+
+def ticked(run, title):
+    """The steps of a section that are ticked, by their number."""
+    return [count for count, step in enumerate(know.route()[place(title)].steps) if step.key in run.done]
 
 
 def titles(run):
@@ -59,20 +78,111 @@ class RunTests(unittest.TestCase):
 
     def test_a_quick_look_for_the_waypoint_does_not_skip_ahead(self):
         run = Run()
-        visit(run, "G1_1", "G1_town", "G1_2", "G1_4", "G1_6")
-        self.assertEqual(titles(run), "The Grelwood")
-        visit(run, "G1_4", "G1_5")
+        visit(run, "G1_1", "G1_town", "G1_2", "G1_4", ("G1_6", 7))
+        self.assertEqual((titles(run), ticked(run, "The Grelwood")), ("The Grelwood", []))
+        visit(run, ("G1_4", 10))
+        self.assertEqual(ticked(run, "The Grelwood"), [3])  # there and back
+        visit(run, ("G1_5", 7), "G1_4")
+        self.assertEqual((titles(run), ticked(run, "The Grelwood")), ("The Grelwood", [3, 4]))
+        visit(run, "G1_5")
         self.assertEqual(titles(run), "The Red Vale")
 
     def test_staying_there_does(self):
         run = Run()
-        visit(run, "G1_1", "G1_town", "G1_2", "G1_4", "G1_6")
-        run.take(Event("speech", START, "Tile hash"))  # not a person
+        visit(run, "G1_1", "G1_town", "G1_2", "G1_4", ("G1_6", know.QUICK - 1))
         self.assertEqual(titles(run), "The Grelwood")
-        run.take(Event("level", START, "Me", 6))
-        self.assertEqual((titles(run), run.level), ("Grim Tangle", 6))
-        visit(run, "G1_5")  # and back for what was left out
+        self.assertTrue(run.wait(run.played + 1))
+        self.assertEqual(titles(run), "Grim Tangle")
+        visit(run, ("G1_4", 10))  # what was left open is still there
+        self.assertEqual(titles(run), "The Grelwood")
+        visit(run, "G1_5")
         self.assertEqual(titles(run), "The Red Vale")
+
+    def test_the_cemetery_in_either_order(self):
+        tomb, mausoleum = ("G1_9", "Asinia, the Praetor's Consort", 6), ("G1_8", "Draven, the Eternal Praetor", 4)
+        for voices in (True, False):
+            for first, second in ((tomb, mausoleum), (mausoleum, tomb)):
+                run = Run(here=place("Cemetery of the Eternals"), voices=voices)
+                visit(run, "G1_7")
+                expected = []
+                for area, boss, step in (first, second):
+                    visit(run, area)
+                    if voices:
+                        say(run, boss)
+                    self.assertEqual(ticked(run, "Cemetery of the Eternals"), expected)  # still fighting
+                    visit(run, "G1_7")
+                    expected = sorted([*expected, step])
+                    self.assertEqual(ticked(run, "Cemetery of the Eternals"), expected)
+                visit(run, ("G1_11", 7), "G1_town")
+                self.assertEqual(run.section.steps[0].plain, "Talk to Finn, Una, The Hooded One")
+
+    def test_the_side_area_you_are_in_comes_first(self):
+        run = Run(here=place("Cemetery of the Eternals"))
+        visit(run, "G1_7", "G1_9")
+        self.assertIn("Asinia", run.left()[0].plain)
+        visit(run, "G1_7")
+        self.assertIn("Lachlann", run.left()[0].plain)
+
+    def test_leaving_a_side_area_without_the_kill_does_not_count(self):
+        run = Run(here=place("Cemetery of the Eternals"), voices=True)
+        visit(run, "G1_7", "G1_8", "G1_7")  # never met Draven
+        visit(run, "G1_9")
+        say(run, "Asinia, the Praetor's Consort")
+        say(run, "Draven, the Eternal Praetor")  # she calls him, but this isn't his fight
+        run.take(Event("name", run.played, "Me"))  # died
+        visit(run, "G1_9", "G1_7")
+        self.assertEqual(ticked(run, "Cemetery of the Eternals"), [])
+        run = Run(here=place("Cemetery of the Eternals"))
+        visit(run, "G1_7", ("G1_8", 10), "G1_7")
+        self.assertEqual(ticked(run, "Cemetery of the Eternals"), [])
+
+    def test_a_trip_to_town_does_not_finish_a_zone(self):
+        run = Run()
+        visit(run, "G1_1", "G1_town", "G1_2", "G1_4", "G1_5", "G1_town")
+        self.assertEqual(len(ticked(run, "The Red Vale")), 3)
+        visit(run, "G1_5")
+        self.assertEqual((titles(run), ticked(run, "The Red Vale")), ("The Red Vale", []))
+        visit(run, "G1_town", "G1_4")
+        self.assertEqual((titles(run), run.here), ("The Grelwood", 6))  # the second time the route goes there
+
+    def test_turning_back_soon_opens_a_zone_again(self):
+        run = Run(here=place("The Matlan Waterways"), been={place("The Matlan Waterways")})
+        visit(run, "G3_2_2", ("G3_7", 6), "G3_2_2")
+        self.assertEqual((titles(run), ticked(run, "The Matlan Waterways")), ("The Matlan Waterways", []))
+
+    def test_act_four_islands_and_act_six_dreams_in_any_order(self):
+        run = Run(here=place("Kingsmarch"))
+        visit(run, "G4_town", "G4_7")
+        self.assertEqual(titles(run), "Shrike Island")
+        visit(run, "G4_3_1")
+        self.assertEqual(titles(run), "Whakapanu Island")
+        run = Run(here=place("Corrupted Expanse"))
+        visit(run, "G6_1", "G6_4", "G6_1", "G6_2", "G6_1")
+        self.assertEqual(run.then().title, "Doryani's Dream")
+        visit(run, "G6_3", "G6_1")
+        self.assertEqual(run.section.steps[0].on, {"enter": ["G6_5"]})
+
+    def test_varrics_battles_count_whenever_they_are_done(self):
+        run = Run(here=place("Freythorn"))
+        visit(run, "G1_town", "Conquerors_NobleCemetery", "G1_town")
+        self.assertIn(know.LOGGED, [how for key, how in run.done.items() if "Crimson Cemetery" in know.steps()[key].plain])
+
+    def test_every_event_is_one_the_game_has(self):
+        areas = know._data()["areas"]
+        for step in know.steps().values():
+            self.assertLessEqual(set(step.on), {"enter", "visit", "clear", "talk", "fight", "inside"}, step)
+            for kind in ("enter", "visit", "clear", "inside"):
+                for area in step.on.get(kind, ()):
+                    self.assertTrue(area in areas or area.startswith("Conquerors_"), step)
+            if re.search(r"take WP|take Waypoint", step.plain, re.I) and "Enter" in step.text:
+                self.assertIn("visit", step.on, step)
+
+    def test_progress_from_an_older_version(self):
+        run = Run.read({"here": 3, "area": "G1_4", "peek": 7, "closed": [0, 1, 2], "passed": [], "seen": ["G1_1", "G1_2"],
+                        "done": {"3.0": "log"}, "played": START})  # fmt: skip
+        self.assertEqual((titles(run), run.peek), ("The Grelwood", False))
+        visit(run, "G1_5", ("G1_town", 20))
+        self.assertEqual(run.here, 5)
 
     def test_areas_inside_another_one(self):
         run = Run()
@@ -89,6 +199,7 @@ class RunTests(unittest.TestCase):
     def test_speech_ticks_talking_and_what_came_before(self):
         run = Run()
         visit(run, "G1_1")
+        run.take(Event("speech", START, "Wounded Man"))
         run.take(Event("speech", START, "The Bloated Miller"))
         done = [step.plain for step in run.section.steps if step.key in run.done]
         self.assertEqual(len(done), 2)  # the fight has only begun
