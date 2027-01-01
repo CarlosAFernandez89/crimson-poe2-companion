@@ -43,7 +43,7 @@ class LevelingGuide(QObject):
         self.active = False  # the overlay has something to show. Also read by the hotkey's thread
         self.viewed = ""  # the character in the guides window, or empty for the one being played
         self.alarm: list[know.Step] = []
-        self.pressed: set[str] = set()  # steps ticked with the key
+        self.pressed: set[str] = set()  # steps ticked or skipped with a key
         self.pressed_in = -1  # and the section that was in
         self._news.connect(self._take)
         self.clock = QTimer(self, interval=5000)
@@ -166,10 +166,35 @@ class LevelingGuide(QObject):
         needed = [step for step in left if not run.spare(step)]
         choice = run.to_fetch()[:1] if run.hunting else asked[:1] or needed[:1] or left[:1]
         if choice:
-            if self.pressed_in != run.here:
-                self.pressed, self.pressed_in = set(), run.here
-            self.pressed.add(choice[0].key)
+            self._press(choice[0].key)
             self.set_step(run, choice[0].key, True)
+
+    def _press(self, key: str) -> None:
+        if self.pressed_in != self.run.here:
+            self.pressed, self.pressed_in = set(), self.run.here
+        self.pressed.add(key)
+
+    def alarmed(self) -> list[know.Step]:
+        """What the warning is about."""
+        return [step for step in self.alarm if step.key not in self.run.done]
+
+    def to_skip(self) -> know.Step | None:
+        """The highlighted step, or a trial that comes next."""
+        run = self.run
+        if run.hunting:
+            return next(iter(run.to_fetch()), None)
+        left = self.left()
+        if left:
+            return next((step for step in left if not run.spare(step)), left[0])
+        then = run.then()
+        return then.steps[0] if then and then.optional and not run.unsure else None
+
+    def skip_step(self) -> None:
+        step = next(iter(self.alarmed()), None) or self.to_skip()
+        if step:
+            self._press(step.key)
+            self.run.skip(step.key)
+            self._changed_steps()
 
     def last_step(self) -> str:
         """The step to go back to: the last one ticked here, or ticked with the key while here."""
@@ -190,7 +215,10 @@ class LevelingGuide(QObject):
             run.tick(key)
         else:
             run.untick(key)
-        if self.alarm and all(step.key in self.run.done for step in self.alarm):
+        self._changed_steps()
+
+    def _changed_steps(self) -> None:
+        if not self.alarmed():
             self._stop_warning()
         self.keep()
 
@@ -278,10 +306,13 @@ class LevelingOverlay(OnGame):
             if step is now:
                 key, itself = settings.next_key, run.ticks_itself(step)
                 hint = f"Ticks itself, or press {key}" if itself else f"Press {key} when it's done"
+                hint += f", {settings.skip_key} to skip {'it' if run.trial_of(step.key) is None else 'the whole trial'}"
                 self.column.addWidget(label(hint, "small" if itself else "gold"))
                 self.column.addSpacing(px(4))
         if not shown:
             self.column.addWidget(label("Nothing left here.", "muted"))
+        if not left and self.guide.to_skip():
+            self.column.addWidget(label(f"{settings.skip_key} skips the next trial", "gold"))
         if self.guide.last_step():
             self.column.addWidget(label(f"{settings.back_key} goes back a step", "small"))
         if settings.level_cues and section.cue and not away:
@@ -302,7 +333,7 @@ class LevelingOverlay(OnGame):
             self.column.addWidget(label(f"Then: {then.title}", "small"))
 
     def _add_step(self, run: know.Run, step: know.Step, now: bool) -> None:
-        spare, done = run.spare(step), step.key in run.done
+        spare, done = run.spare(step), run.got(step)
         role = "spare" if spare else "" if now else "muted"
         words = step.text + _notes(run, step)
         if self.settings.level_read_only:
@@ -341,6 +372,7 @@ class LevelingOverlay(OnGame):
         logged = first.permanent == "points"
         self.column.addWidget(label("Ticks itself when the game logs it" if logged else
                                     f"{self.settings.next_key} once you have it", "small"))  # fmt: skip
+        self.column.addWidget(label(f"{self.settings.skip_key} if you don't want it", "small"))
 
 
 class _Bar(QWidget):
@@ -375,7 +407,7 @@ class LeftBehind(OnGame):
         self.set_read_only(True)
 
     def _about(self) -> list[know.Step]:
-        return [step for step in self.guide.alarm if step.key not in self.guide.run.done]
+        return self.guide.alarmed()
 
     def wanted(self) -> bool:
         return self.guide.active and bool(self._about())
@@ -390,6 +422,7 @@ class LeftBehind(OnGame):
         where = places[0] if len(places) == 1 else f"{len(places)} zones"
         sure = any(self.guide.run.sure(step) for step in about)
         asked = any(step.permanent and not self.guide.run.sure(step) for step in about)
+        askable = next((step for step in about if not self.guide.run.sure(step)), None)
         what = "a reward" if sure else "ticking a reward" if asked else "an optional reward"
         self.column.addWidget(label(f"You left {where} without {what}", "alarm"))
         for step in about[:3]:
@@ -397,8 +430,11 @@ class LeftBehind(OnGame):
             title = step.short or step.reward
             self.column.addWidget(label(f"{title}, {_zone(step)}" if len(places) > 1 else title, "gold"))
             self.column.addWidget(rich(step.how or step.text))
-            if step.permanent != "points":
-                self.column.addWidget(label(f"{self.settings.next_key} if you have it.", "muted"))
+            # Each key goes for the first one it can.
+            keys = [f"{self.settings.next_key} if you have it"] if step is askable else []
+            keys += [f"{self.settings.skip_key} to skip it"] if step is about[0] else []
+            if keys:
+                self.column.addWidget(label(", ".join(keys) + ".", "muted"))
         if len(about) > 3:
             self.column.addSpacing(px(6))
             self.column.addWidget(label(f"And {len(about) - 3} more in the guide.", "muted"))
@@ -412,6 +448,7 @@ def _zone(step: know.Step) -> str:
 def _notes(run: know.Run, step: know.Step) -> str:
     notes = ["not needed" if run.spare(step) else "optional"] if step.optional else []
     notes += ["league"] if step.league else []
+    notes += ["skipped"] if run.done.get(step.key) == know.SKIPPED else []
     return "".join(f" ({note})" for note in notes)
 
 
@@ -505,7 +542,7 @@ class LevelingPages:
                 continue
             steps = [step for step in section.steps if (settings.level_league or not step.league)
                      and (settings.level_extra == "color" or not run.spare(step))
-                     and not (self.hide_done and step.key in run.done)]  # fmt: skip
+                     and not (self.hide_done and run.got(step))]  # fmt: skip
             if not steps and self.hide_done:
                 continue
             box = QFrame()
@@ -530,7 +567,7 @@ class LevelingPages:
             for step in steps:
                 column.addWidget(rule())
                 column.addWidget(tick(
-                    step.text + _notes(run, step), step.key in run.done,
+                    step.text + _notes(run, step), run.got(step),
                     lambda on, key=step.key: self.guide.set_step(run, key, on), step.reward, True,
                     "spare" if run.spare(step) else "",
                 ))  # fmt: skip
@@ -542,7 +579,8 @@ class LevelingPages:
         missing = run.missing()
         sure = [step for step in missing if run.sure(step)]
         ask = [step for step in missing if not run.sure(step)]
-        got = [step for step in every if step.key in run.done]
+        got = [step for step in every if run.got(step)]
+        skipped = [step for step in every if run.done.get(step.key) == know.SKIPPED]
         later = [step for step in every if step.key not in run.done and step not in missing]
 
         top = QHBoxLayout()
@@ -574,6 +612,10 @@ class LevelingPages:
             layout.addWidget(button(f"I have all {len(ask)} of these" if len(ask) > 1 else "I have it",
                                     lambda: self.guide.have_all(run)), 0, Qt.AlignmentFlag.AlignLeft)  # fmt: skip
             for step in ask:
+                self._add_missing(layout, run, step)
+        if skipped:
+            layout.addWidget(label("Skipped", "strong"))
+            for step in skipped:
                 self._add_missing(layout, run, step)
         self._add_list(layout, f"Collected, {len(got)} of {len(every)}", got, lambda step: HOW[run.done[step.key]])
         self._add_list(layout, f"Still ahead, {len(later)}", later, lambda _step: "")

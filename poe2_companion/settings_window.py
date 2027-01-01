@@ -41,10 +41,11 @@ if TYPE_CHECKING:
     from .app import Companion
 
 HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "craft_key": "Plan a craft",
-           "next_key": "Tick the next step", "back_key": "Go back a step"}  # fmt: skip
+           "next_key": "Tick the next step", "back_key": "Go back a step", "skip_key": "Skip a step"}  # fmt: skip
 TABS = {
     "general": ("General", ["league", "scale", "on_stream", "stream_window", "stream_solid", "hotkey", "guide_key",
-                             "craft_key", "next_key", "back_key", "commands"]),
+                             "craft_key", "next_key", "back_key",
+                             "skip_key", "commands"]),
     "price": ("Price check", ["listing", "percent"]),
     "leveling": ("Leveling", ["level_all", "level_league", "level_cues", "level_warn", "level_extra",
                               "level_read_only", "level_x", "level_y"]),
@@ -375,7 +376,8 @@ class SettingsWindow(QWidget):
         self._hotkey("guide_key", "")
         self._hotkey("craft_key", "Work in progress. Reads the item under the mouse, if there is one")
         self._hotkey("next_key", "For the leveling guide and the Ritual checklist")
-        self._hotkey("back_key", "Takes back the last tick, for the same two")
+        self._hotkey("back_key", "Takes back the last tick or skip, for the same two")
+        self._hotkey("skip_key", "For steps you won't do in the leveling guide, such as the trials")
         self._draw_commands()
         self._heading("Trade site")
         self._row("Your account", "A separate sign-in from your browser", button("Sign in", self.app.open_sign_in))

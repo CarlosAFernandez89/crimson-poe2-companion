@@ -1522,6 +1522,7 @@
   {
    "act": 2,
    "title": "Trial of the Sekhemas",
+   "optional": true,
    "area": "G2_13",
    "levels": "28",
    "cue": "",
@@ -1866,6 +1867,7 @@
   {
    "act": 3,
    "title": "Trial of Chaos",
+   "optional": true,
    "area": "G3_10_Airlock",
    "levels": "33+",
    "cue": "",
