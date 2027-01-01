@@ -312,6 +312,28 @@ class JournalTests(unittest.TestCase):
         self.path.write_text('{"characters": 3}', "utf-8")
         self.assertEqual(Journal(self.path).runs, {})
 
+    def test_a_log_that_begins_mid_campaign(self):
+        self.play(area("G3_town"), line(": Me (Witch) is now level 33"))
+        self.assertTrue(self.journal.run.unsure)
+        self.play(area("G3_6_1"))
+        run = self.journal.run
+        self.assertEqual((self.journal.current, titles(run)), ("Me", "Jiquani's Machinarium"))
+        self.assertTrue(all(i in run.closed for i in range(run.here)))
+        crowbell = next(step for step in run.missing() if step.where == "Hunting Grounds")
+        self.assertFalse(run.sure(crowbell))  # the log can't say, so it's asked about
+        self.assertTrue(run.sure(know.steps()[f"{place('Aggorat')}.1"]))
+
+    def test_closing_the_app_during_a_guess(self):
+        self.new("First")
+        self.play(area("G1_town"), area("G1_2"))
+        self.new("Second")
+        self.play(area("G1_town"), line("[SCENE] Set Source [(unknown)]"), area("G1_2"), area("G1_4"))
+        self.journal.save()
+        self.journal = Journal(self.path)
+        self.play(line(": First (Witch) is now level 4"))
+        self.assertEqual({name: titles(run) for name, run in self.journal.runs.items()},
+                         {"First": "The Grelwood", "Second": "The Riverbank"})  # fmt: skip
+
     def test_start_over_keeps_the_character(self):
         self.new("Me")
         self.play(area("G1_town"), area("G1_2"))
@@ -356,6 +378,11 @@ class LogReaderTests(unittest.TestCase):
         self.log.write_text(area("G1_1"), "utf-8")
         self.make(50_000).step()
         self.assertEqual(self.got[0][0], ["G1_1"])
+
+    def test_a_new_file_that_grew_past_the_old_one(self):
+        self.log.write_text(area("G1_1") + area("G1_town"), "utf-8")
+        self.make(20).step()
+        self.assertEqual(self.got[0][0], ["G1_1", "G1_town"])
 
     def test_waits_for_the_game_to_be_found(self):
         found = []

@@ -187,6 +187,10 @@ for missing rewards** in the guide lists what a character lacks and how to get i
 hidden or shown in blue. The log only names a character when it levels up or dies, so
 after logging in the app guesses who it is until then, and corrects itself.
 
+You can turn the guide on at any point in the campaign, or close the app and play without it.
+At each start it reads what the log has gained since. If the log was cleared, the guide picks
+up at the next zone you enter and asks about the rewards it can't see.
+
 Progress is kept in `%LOCALAPPDATA%\poe2-companion\leveling.json`. The steps come from
 [domistae's leveling guide](https://github.com/domistae/poe2-leveling) (MIT License).
 

@@ -144,6 +144,8 @@ class Run:
     came: float = 0.0  # when this area was entered
     heard: set[str] = field(default_factory=set)  # who spoke here since then
     voices: bool = False  # the game logs dialogue, which is a setting
+    unsure: bool = False  # the log began after this character did, and its first zone isn't known yet
+    joined: int = 0  # the log says nothing about the sections before this one
     last: int = -1  # the section before this one, in case of turning back
     left_at: float = 0.0
     undo: set[str] = field(default_factory=set)  # steps that leaving it ticked
@@ -200,6 +202,10 @@ class Run:
         was, self.area = self.area, area
         self.over |= self.finished and not in_campaign(area)
         stayed, self.came = max(0.0, now - self.came), now
+        if not was and not self.been and not self.here:
+            self.unsure = area != START
+        if self.unsure and area.startswith("Map"):
+            self.over = True
         if was:
             self.spent[was] = self.spent.get(was, 0.0) + stayed
         if area == was:
@@ -275,7 +281,7 @@ class Run:
         if section.act < self.section.act:
             return False
         if section.area not in TOWNS:
-            return all(self.spent.get(area, 0) >= QUICK for area in section.after)
+            return place <= self.joined or all(self.spent.get(area, 0) >= QUICK for area in section.after)
         before = next((i for i in range(place - 1, -1, -1) if sections[i].area not in TOWNS), 0)
         if place in self.been or sections[before].act < section.act or section.area == END:
             return True
@@ -301,6 +307,10 @@ class Run:
     def _go(self, target: int, now: float) -> None:
         """Moves to a section. The others are finished if nothing in them leads somewhere new."""
         was, sections = self.here, route()
+        if self.unsure and sections[target].area not in TOWNS:
+            self.unsure, self.joined = False, target
+            for place in range(target):
+                self._close(place)
         if target == was:
             self.been.add(was)
             return
@@ -394,6 +404,10 @@ class Run:
         places = sorted(self.closed | ({self.here} if self.finished else set()))
         return [step for i in places for step in route()[i].steps if step.permanent and step.key not in self.done]
 
+    def sure(self, step: Step) -> bool:
+        """Whether the log would have said so if the character had this reward."""
+        return step.permanent == "points" and _place(step.key) >= self.joined
+
     def due(self) -> list[Step]:
         """The ones to bring up. One that's handed over in town isn't late until you've left that town."""
         found = []
@@ -402,7 +416,7 @@ class Run:
             if place not in self.closed:
                 continue
             section = route()[place]
-            waits = step.permanent == "points" and section.area in PAID_IN and place not in self.paid
+            waits = self.sure(step) and section.area in PAID_IN and place not in self.paid
             if not waits or self.section.act > section.act:
                 found.append(step)
         return found
@@ -457,9 +471,14 @@ class Run:
             first = next((i for i in range(self.here) if sections[i].area in waits and i not in self.closed), first)
         return sections[first]
 
+    @property
+    def level_known(self) -> bool:
+        """A log that began late hasn't said it until the next level-up."""
+        return self.level > 1 or not (self.unsure or self.joined)
+
     def under_leveled(self) -> bool:
         numbers = re.findall(r"\d+", self.section.levels)
-        return bool(numbers) and int(numbers[0]) - self.level >= 4
+        return bool(numbers) and self.level_known and int(numbers[0]) - self.level >= 4
 
     # -------------------------------------------------------- keeping
 
@@ -590,17 +609,25 @@ class Journal:
             self.runs = {str(name): Run.read(row) for name, row in saved["characters"].items()}
             self.current = str(saved["current"])
             self.log, self.offset, self.last = str(saved["log"]), int(saved["offset"]), float(saved["last"])
+            self._choosing, self._others = bool(saved.get("choosing")), set(saved.get("others", ()))
+            if guess := saved.get("guess"):
+                self._before, self._guessed = Run.read(guess["before"]), [Event(*row) for row in guess["events"]]
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             log.warning("Couldn't read the leveling progress, so it starts from the log again: %s", error)
             self.runs, self.current, self.log, self.offset, self.last = {}, "", "", 0, 0.0
+            self._before, self._guessed, self._choosing, self._others = None, None, False, set()
 
     def save(self) -> None:
         saved = {
             "current": self.current, "log": self.log, "offset": self.offset, "last": self.last,
             "characters": {name: run.saved() for name, run in self.runs.items()},
+            "choosing": self._choosing, "others": sorted(self._others),
         }  # fmt: skip
+        if self._guessed is not None:
+            events = [(event.kind, event.at, event.text, event.number) for event in self._guessed]
+            saved["guess"] = {"before": self._before.saved(), "events": events}
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fresh = self.path.with_suffix(".new")

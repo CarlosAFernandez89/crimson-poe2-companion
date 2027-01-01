@@ -118,6 +118,7 @@ class LogReader(threading.Thread):
         self.offset, self.news, self.find, self.tail = offset, news, find, tail
         self.reader = Reader()
         self.caught_up = False
+        self._checked = not offset or bool(tail)
         self.problem = ""
         self._stopping = threading.Event()
 
@@ -152,10 +153,17 @@ class LogReader(threading.Thread):
             self.news([], str(self.path), self.offset, True)
         return CHECK
 
+    def _ends_a_line(self) -> bool:
+        """It always stops after a whole line, so anything else there is a different file."""
+        with open(self.path, "rb") as file:
+            file.seek(self.offset - 1)
+            return file.read(1) == b"\n"
+
     def _read(self) -> bool:
         size = self.path.stat().st_size
-        if size < self.offset:
+        if size < self.offset or not self._checked and not self._ends_a_line():
             self.offset = 0  # the game started a new file
+        self._checked = True
         if size == self.offset:
             return False
         with open(self.path, "rb") as file:

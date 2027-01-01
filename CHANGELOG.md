@@ -10,6 +10,9 @@ The app shows these notes with each update. A new version here and in
 - "Take the waypoint and return" steps tick when you come back, and a short look at the next
   zone no longer moves the guide ahead.
 - Going to town or turning back doesn't finish a zone, and zones you leave early keep their steps.
+- If the game's log was cleared, the guide picks up at the next zone you enter and asks about
+  earlier rewards instead of calling them missing.
+- Closing the app right after switching characters no longer mixes up their progress.
 - Act IV's islands, Act VI's dreams and Varric's battles count whenever you do them.
 
 ## 0.9.0
