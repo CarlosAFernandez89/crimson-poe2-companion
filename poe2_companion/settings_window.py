@@ -40,10 +40,10 @@ from .worth import in_best_unit
 if TYPE_CHECKING:
     from .app import Companion
 
-HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "next_key": "Tick the next step"}
+HOTKEYS = {"hotkey": "Check prices", "guide_key": "Open the guides", "craft_key": "Plan a craft", "next_key": "Tick the next step"}
 TABS = {
     "general": ("General", ["league", "scale", "on_stream", "stream_window", "stream_solid", "hotkey", "guide_key",
-                             "next_key", "commands"]),
+                             "craft_key", "next_key", "commands"]),
     "price": ("Price check", ["listing", "percent"]),
     "leveling": ("Leveling", ["level_all", "level_league", "level_cues", "level_warn", "level_extra",
                               "level_read_only", "level_x", "level_y"]),
@@ -372,6 +372,7 @@ class SettingsWindow(QWidget):
         self._heading("Hotkeys")
         self._hotkey("hotkey", "The item under the mouse, or the open Ritual window")
         self._hotkey("guide_key", "")
+        self._hotkey("craft_key", "Reads the item under the mouse, if there is one")
         self._hotkey("next_key", "For the leveling guide and the Ritual checklist")
         self._draw_commands()
         self._heading("Trade site")

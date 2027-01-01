@@ -22,7 +22,7 @@ uninstall it. The `logs` folder there notes any problems.
 ### From the source
 
 Install Python 3.11 or newer from python.org and double-click `start.bat`. The first run
-downloads what it needs. Running it again replaces the copy that's running. `build.cmd` makes
+downloads what it needs and builds the crafting solver, which takes a few minutes. Running it again replaces the copy that's running. `build.cmd` makes
 the program without an installer. Copies made this way don't update themselves.
 
 ## Check a price
@@ -70,6 +70,34 @@ trade site. That price is for any rolls. To compare your own rolls, tick them an
 Ctrl+D is only taken while PoE 2 is in front, so it still works in other
 programs. Close Exiled Exchange 2 first if you use it, because it also uses
 Ctrl+D.
+
+## Plan a craft
+
+Press **Ctrl+T**, or choose **Crafting** from the tray icon. Pick an item and the modifiers you want,
+and the app works out the cheapest way to get them.
+
+1. With the mouse over an item in game, Ctrl+T reads it. Or choose **Import item** and paste one you
+   copied with Ctrl+Alt+C. **New item** starts from a white base.
+2. Tick the modifiers you want, and the lowest tier that's good enough for each. Next to each one is its
+   weight and its share: how often an orb that adds a prefix (or suffix) gives it. Click that to see
+   every tier. **Weights with** shows them for Greater and Perfect orbs, and crosses out what those can't give. Weights are players' estimates, and the ones nobody has measured say so.
+   The ones from special runes, Bloodvials and liquid emotions are in the list too, and say what they need.
+   Set how many augment sockets the item has, and under **Finish with** the corruption you want on it.
+3. The left side shows your item, what you still need, and what you've spent. The right side shows every
+   way on: what it costs now, its chance, and what finishing costs on average if you use it. The cheapest
+   is marked **Best**. Click a way to see everything that can come of it.
+4. Crafting for real? Do the step in game, then click the result you got, or import the item again and
+   choose **Go on with this item**. To try it out first, **Roll it** lets chance decide.
+   **Plan it that way** keeps an item blue until two modifiers are on, with Augmentation and Annulment in
+   turns. It shows what that costs next to the cheapest way.
+5. **Steps to the end** lists the few steps that lead to the finished item when each one goes well: what you
+   need from it, how likely that is, and what to do if it misses.
+6. **Use something else** takes a step of your own. It says whether the game allows it, and what comes of it.
+
+Steps that can cost you a modifier, the item, or a prefix for good say so. An option plans without them.
+Prices come from the in-game exchange. Nobody outside Grinding Gear Games knows the real odds of each
+modifier: these are players' estimates from [poe2db.tw](https://poe2db.tw), so treat costs as a guide.
+The app says which odds are only a guess.
 
 ## Currency, omens and lineage gems
 
