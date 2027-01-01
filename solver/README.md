@@ -1,0 +1,52 @@
+# Crafting solver
+
+Finds the cheapest way to make an item with the modifiers you pick, and what to do with any
+item you end up with on the way. Written in C++20 without libraries.
+
+    python tools/build_solver.py                              builds it into poe2_companion/bin
+    python tools/craft.py solve Rings "rarity suffix" 14:2    a plan in words
+
+## How it works
+
+1. **Every item the craft can lead to** is listed: which wanted modifiers it has, how many
+   unwanted ones, and what is fractured, desecrated or crafted. Six wanted modifiers make about
+   68,000 items, 2.2 million moves and 15 million outcomes. All processor threads but one share
+   the work.
+2. **The cheapest move for each** comes from policy iteration: price the plan, switch every item
+   to its best move, repeat until nothing changes. Starting over with a new base is always one
+   of the choices. Pricing a plan means solving one equation per item, which GMRES does.
+3. **A check plays the plan** a few thousand times on single items, with every modifier kept
+   apart. It shares only the plan with the steps above. It also gives the spread of the cost.
+
+A craft takes between a few milliseconds and about a second.
+
+## Talking to it
+
+`craft crafting.json` reads one JSON request per line and answers each with a line of JSON.
+Answers carry the request's `id`.
+
+- `{"cmd":"solve","item":"Rings","want":[[14,2],[23,1]],"level":82}` `want` holds a modifier's
+  place in the item's list and the worst tier that's good enough. Words work too:
+  `"want":["rarity suffix"]`. Also: `base` (the price of a base, in Exalted Orbs), `effort` (what
+  a click is worth), `prices`, `without` (materials not to use), `threads`, `runs` and `seconds`
+  for the check.
+- `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
+  says what to do with that item, using the last solved craft.
+- `{"cmd":"stop"}` stops solving. A new `solve` does too.
+
+## What it assumes
+
+The rules are in `model.h`. These aren't certain:
+
+- Modifier weights are community estimates from poe2db, mostly from before 1.0. Where nobody has
+  measured one, it's taken from similar items or guessed, and the answer says so (`borrowed`, `guessed`).
+- A bone offers one desecrated-only modifier for sure, and each other choice is one 8% of the time.
+- Full quality with an Omen of Catalysing Exaltation makes matching modifiers 5 times as likely,
+  and takes 20 catalysts.
+- A Forgemark gives one random modifier of the same side, not a choice of three.
+- Essence of the Abyss leaves its mark on a random side with room.
+- Unwanted modifiers are only counted, not told apart. The check does tell them apart. They agree
+  within a few percent, 7% at worst in the crafts tried.
+
+Not modelled: Omen of Whittling, Hinekora's Lock, Bloodvials, Vaal Orbs, Putrefaction, and buying
+a half-finished item.

@@ -34,6 +34,18 @@ runes and bases) come from RePoE's data for Path of Exile 2
 (https://github.com/repoe-fork/poe2), under the MIT License. The item names
 themselves belong to Grinding Gear Games.
 
+# Crafting planner
+
+The modifier weights in `crafting.json` come from PoE2DB (https://poe2db.tw), which shares its
+content under CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/). They were
+changed: gaps are filled from similar items, and changes from the 1.0.1 patch notes are applied.
+Each tier says where its weight is from. `crafting.json` and `tools/poe2db_weights.json` are shared
+under the same licence, for non-commercial use only.
+
+The modifiers, tags, essences and desecrated modifiers in it come from RePoE (MIT, see above) by way
+of Crafted Exile (https://github.com/XtremeBOSSNL/crafted-exile), and the prices from PoETool. Both
+are under the MIT License.
+
 # Leveling guide
 
 The steps in `leveling.json` come from domistae's leveling guide

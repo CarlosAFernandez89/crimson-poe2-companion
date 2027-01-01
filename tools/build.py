@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -50,6 +51,7 @@ def main() -> int:
 
     work = PROJECT / "build"
     work.mkdir(exist_ok=True)
+    subprocess.run([sys.executable, str(PROJECT / "tools" / "build_solver.py")], check=True)
     details = work / "version.txt"
     details.write_text(
         VERSION_FILE.format(parts=__version__.replace(".", ", "), version=__version__, title=APP_NAME, name=NAME),
@@ -67,6 +69,7 @@ def main() -> int:
         f"--icon={PROJECT / 'tools' / 'app.ico'}",
         f"--version-file={details}",
         f"--add-data={PROJECT / 'poe2_companion' / 'data'}{os.pathsep}poe2_companion/data",
+        f"--add-data={PROJECT / 'poe2_companion' / 'bin'}{os.pathsep}poe2_companion/bin",
         f"--add-data={PROJECT / 'scripts'}{os.pathsep}scripts",
         "--collect-all=velopack",
         "--exclude-module=tkinter",
