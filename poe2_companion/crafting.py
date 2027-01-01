@@ -79,6 +79,53 @@ class Engine:
 # ------------------------------------------------------------- what works where
 
 RUNES = ("Serle's Triumph", "Astrid's Creativity")  # a fourth suffix, and a second crafted modifier
+# What an item shows when one of these is in it. Only one of each can be worn, and none comes out again but Astrid's
+RUNE_LINES = {
+    "Serle's Triumph": "+1 Suffix Modifier allowed",
+    "Astrid's Creativity": "Can have 1 additional Crafted Modifier",
+    "Uhtred's Sidereus": "Can roll Chronomancy modifiers",
+    "Medved's Tending": "Can roll Soul modifiers",
+    "Thrud's Might": "Can roll Destruction modifiers",
+    "Vorana's Carnage": "Can roll Berserking modifiers",
+    "Kolr's Hunt": "Can roll Marksman modifiers",
+    "Katla's Gloom": "Can roll Decay modifiers",
+    "Passion of Aldur": "Transforms all Cold and Lightning modifiers on the item into equivalent Fire modifiers",
+    "Breath of Aldur": "When socketed, transforms all Fire and Lightning modifiers to equivalent Cold modifiers",
+    "Ire of Aldur": "Transforms all Fire and Cold modifiers on the item into equivalent Lightning modifiers",
+    "Betrayal of Aldur": "Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers",
+}
+WORN_ONCE = tuple(name for name in RUNE_LINES if "Aldur" not in name)
+SIPHONER = "Vaal Siphoner"
+
+
+def turning_runes(page: str) -> dict[str, str]:
+    """The runes of Aldur, by the element they turn damage into, where an item type has damage they can turn."""
+    item = load()["items"][page]
+    can = item["sockets"] and any(mod.get("kin") and not mod["kin"].endswith("resistance") for mod in item["mods"])
+    return load()["turns"]["damage"] if can else {}
+
+
+def grants(mod: dict) -> str:
+    """What a modifier does to the rest of the item: "quality", or a place for one more "prefix" or "suffix"."""
+    if mod["family"] == "LocalMaximumQuality":
+        return "quality"
+    found = re.fullmatch(r"\+1 (Prefix|Suffix) Modifier allowed", mod["tiers"][0][1])
+    return found[1].lower() if found else ""
+
+
+def source(mod: dict) -> str:
+    """Where a modifier that no plain orb gives comes from. Empty for the others."""
+    if mod.get("rune"):
+        return f"Needs {mod['rune']} in a socket, and you can only wear one"
+    if mod.get("blood"):
+        return f"From {' or '.join(mod['blood'])}, always fractured"
+    if mod.get("made"):
+        return f"Only {mod['made']} makes it, out of fire, cold or lightning"
+    if mod.get("other"):
+        return "Otherworldly, from an Altered Collarbone"
+    if mod.get("desecrated"):
+        return "Desecrated"
+    return "From an essence, alloy or emotion" if mod.get("only") else ""
 
 
 def limits_of(lines: list[str]) -> list[int]:
@@ -123,7 +170,8 @@ def more_quality(lines: list[str]) -> int:
 def base_rules(name: str) -> dict:
     """What the solver needs to know of a base that isn't like the others: how many modifiers fit, and what it can't roll."""
     base = rules()["bases"].get(name, {})
-    return {"limits": base.get("limits", [0, 0]), "never": base.get("never", []), "more_quality": base.get("quality", 0)}
+    more = {"sockets": base["sockets"]} if "sockets" in base else {}
+    return more | {"limits": base.get("limits", [0, 0]), "never": base.get("never", []), "more_quality": base.get("quality", 0)}
 
 
 def check_step(engine: Engine, page: str, use: list[str], **item) -> dict:
@@ -147,14 +195,16 @@ _PAGES = {
     "Spear": "Spears", "Staff": "Staves", "Talisman": "Talismans", "Targe": "Targes", "Shield": "Tower_Shields", "TrapTool": "Traps",
     "Two Hand Axe": "Two_Hand_Axes", "Two Hand Mace": "Two_Hand_Maces", "Two Hand Sword": "Two_Hand_Swords", "Wand": "Wands",
 }  # fmt: skip
-_LOCKED = {"corrupted", "twice corrupted", "mirrored", "sanctified"}
+_LOCKED = {"twice corrupted", "mirrored", "sanctified"}
 
 
 def page_of(item: itemparser.Item) -> str | None:
     """Which of our item types an item is."""
     pages = load()["items"]
-    if item.base in pages:  # a Ruby. A Time-Lost one rolls other modifiers
+    if item.base in pages:  # a Ruby, or a Time-Lost one
         return item.base
+    if "Grasping Mail" in item.base:  # it rolls what rings can, too
+        return "Grasping_Mail"
     if "Flask" in item.base:
         return "Life_Flasks" if "Life" in item.base else "Mana_Flasks"
     page = _PAGES.get(item.category or "")
@@ -204,10 +254,26 @@ def _find(page: str, lines: list[str], side: int | None, kind: str, tier: int | 
         if mod.get("desecrated") and kind not in ("desecrated", "fractured", "explicit"):
             continue
         off = sum(max(0, low - 0.051 - x, x - high - 0.051) / max(1, high) for x, (low, high) in zip(shown, ranges))
-        rank = (round(off, 6), bool(mod.get("desecrated")) != (kind == "desecrated"), bool(mod.get("only")) and kind != "crafted", tier is not None and number_ != tier)
+        special = bool(mod.get("only")) and kind != ("fractured" if mod.get("blood") else "crafted") or bool(mod.get("rune"))
+        rank = (round(off, 6), bool(mod.get("desecrated")) != (kind == "desecrated"), special, tier is not None and number_ != tier)
         if best is None or rank < best[0]:
             best = rank, index, number_
     return (best[1], best[2], best[0][0] == 0) if best else None
+
+
+def _enchants(page: str, lines: list[str]) -> list[list]:
+    """The corruption enchantments an item has: their place in the list, and if they're upgraded."""
+    have = {_words(series(re.sub(r"\([^()]*\)", "", line))): [float(x) for x in re.findall(r"\d+(?:\.\d+)?", re.sub(r"\([^()]*\)", "", line))] for line in lines}
+    out = []
+    for at, one in enumerate(load()["items"][page]["enchants"]):
+        for text, upgraded in ((one["text"], False), (one.get("upgraded") or "", True)):
+            numbers = have.get(_words(series(text))) if text else None
+            if numbers is None:
+                continue
+            ends = [[float(x) for x in found.strip("()").split("-")] for found in _NUMBER.findall(text)]
+            if all(min(low_high) - 0.05 <= x <= max(low_high) + 0.05 for x, low_high in zip(numbers, ends)):
+                out.append([at, upgraded])
+    return out
 
 
 def read_item(text: str) -> dict:
@@ -232,6 +298,7 @@ def read_item(text: str) -> dict:
             raise CraftError(rule["why"])
     if "Can be modified while Corrupted" in lines:
         found.flags -= {"corrupted", "twice corrupted"}
+    corrupted = "corrupted" in found.flags and "twice corrupted" not in found.flags
     if locked := sorted(_LOCKED & found.flags):
         raise CraftError(f"This item is {locked[0]}, so it can't be changed any more")
     if found.unidentified:
@@ -240,13 +307,17 @@ def read_item(text: str) -> dict:
         raise CraftError("Reveal the desecrated modifier first")
     base = rules()["bases"].get(found.base, {})
     # The base's own limits, whatever language its lines are in, and the ones that runes and modifiers add
-    runes = [rune for rune, line in zip(RUNES, ("+1 Suffix Modifier allowed (rune)", "Can have 1 additional Crafted Modifier (rune)")) if line in text]
+    runes = [rune for rune, line in RUNE_LINES.items() if f"{line} (rune)" in text]
     others = [line.strip() for line in text.splitlines() if not line.strip().endswith("(rune)")]
-    limits = limits_of(others)
-    if limits != base.get("limits", [0, 0]) and not any("allowed" in line and line.endswith("(fractured)") for line in others):
+    limits, own = limits_of(others), base.get("limits", [0, 0])
+    # The place that a liquid emotion adds to a jewel is the solver's to follow
+    grown = page in load()["items"] and load()["items"][page]["kind"] == "jewel" and sum(limits) == sum(own) + 1
+    if grown:
+        limits = list(own)
+    if limits != own:
         raise CraftError("A modifier on this item changes how many modifiers fit, and losing it would change that again. The planner can't follow that yet")
     out = {"item": page, "type": load()["items"][page]["name"], "name": found.name, "base": found.base, "rarity": found.rarity,
-           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "limits": limits, "runes": runes, "never": base.get("never", []), "more_quality": more_quality(text.splitlines()), "mods": [], "unread": []}  # fmt: skip
+           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "limits": limits, "runes": runes, "sockets": max(found.sockets, base.get("sockets", load()["items"][page]["sockets"])), "corrupted": corrupted, "enchants": _enchants(page, lines) if corrupted else [], "never": base.get("never", []), "more_quality": more_quality(text.splitlines()), "mods": [], "unread": []}  # fmt: skip
 
     def add(lines: list[str], side: int | None, kind: str, tier: int | None) -> bool:
         hit = _find(page, lines, side, kind, tier)
@@ -294,13 +365,26 @@ def read_item(text: str) -> dict:
     return out
 
 
+def ending(read: dict, finish: dict) -> str:
+    """How far a corrupted item is with the corrupted finish that's wanted. Empty for one that isn't corrupted."""
+    if not read["corrupted"]:
+        return ""
+    want = finish.get("enchant")
+    if want is None:
+        return "corrupted"
+    if [want, True] in read["enchants"] or ([want, False] in read["enchants"] and not finish.get("upgraded") and not finish.get("siphon")):
+        return "finished"
+    return "enchanted" if [want, False] in read["enchants"] else "corrupted"
+
+
 def start_from(read: dict) -> dict:
     """What the solver needs to know of an item that read_item() has read."""
-    out = {"level": read["level"], "limits": read["limits"], "never": read["never"], "runes": read["runes"], "more_quality": read["more_quality"]}
+    out = {"level": read["level"], "limits": read["limits"], "never": read["never"], "runes": read["runes"], "more_quality": read["more_quality"], "sockets": read["sockets"]}
     if read["rarity"] == "Normal":
         return out
     keep = ("mod", "tier", "side", "fractured", "desecrated", "crafted")
-    return out | {"from": {"rare": read["rarity"] == "Rare", "runes": read["runes"], "mods": [{key: mod[key] for key in keep if key in mod} for mod in read["mods"]]}}
+    end = {"end": "corrupted"} if read["corrupted"] else {}
+    return out | {"from": end | {"rare": read["rarity"] == "Rare", "runes": read["runes"], "mods": [{key: mod[key] for key in keep if key in mod} for mod in read["mods"]]}}
 
 
 # ---------------------------------------------------------------- in words
@@ -338,6 +422,10 @@ def have(item: str, state: dict) -> str:
     parts = [names(item, state["good"])] if state["good"] else []
     if state["low"]:
         parts.append("too low " + names(item, state["low"]))
+    if state.get("near"):
+        parts.append("one tier too low " + names(item, state["near"]))
+    if state.get("like"):
+        parts.append("another element in place of " + names(item, state["like"]))
     for count, side in zip(state["junk"], ("prefix", "suffix")):
         if count:
             parts.append(f"{count} unwanted {side}{'es' if count > 1 else ''}")
@@ -345,7 +433,8 @@ def have(item: str, state: dict) -> str:
         if mark in state:
             what = state[mark]
             parts.append(f"{mark} " + (f"unwanted {what}" if isinstance(what, str) else names(item, [what])))
-    return ("rare" if state["rare"] else "blue") + " with " + (", ".join(parts) or "nothing")
+    kind = {"corrupted": "corrupted ", "enchanted": "corrupted, enchanted ", "finished": "corrupted, finished "}.get(state.get("end", ""), "")
+    return kind + ("rare" if state["rare"] else "blue") + " with " + (", ".join(parts) or "nothing")
 
 
 def report(plan: dict) -> str:

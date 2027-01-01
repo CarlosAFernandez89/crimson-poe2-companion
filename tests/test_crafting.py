@@ -55,7 +55,7 @@ Fractured Item
 class Data(unittest.TestCase):
     def test_every_item_type_is_complete(self):
         data = crafting.load()
-        self.assertEqual(len(data["items"]), 59)
+        self.assertEqual(len(data["items"]), 64)
         self.assertIn("CC BY-NC-SA", data["licence"])
         for key, item in data["items"].items():
             for mod in item["mods"]:
@@ -184,7 +184,7 @@ class ReadItemTests(unittest.TestCase):
                     self.assertEqual((read["item"], read["mods"][0].get("mod"), read["mods"][0].get("tier")), (page, index, tier))
 
     def test_items_that_cannot_be_crafted(self):
-        for text, why in ((BOOTS + "--------\nCorrupted\n", "corrupted"), ("hello", "isn't a PoE 2 item"), (BOOTS.replace("Rarity: Rare", "Rarity: Unique"), "unique")):
+        for text, why in ((BOOTS + "--------\nMirrored\n", "mirrored"), ("hello", "isn't a PoE 2 item"), (BOOTS.replace("Rarity: Rare", "Rarity: Unique"), "unique")):
             with self.assertRaisesRegex(crafting.CraftError, why):
                 crafting.read_item(text)
 

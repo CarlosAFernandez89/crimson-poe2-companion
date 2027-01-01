@@ -11,76 +11,117 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | `Can be modified while Corrupted` | Being corrupted doesn't matter | follows it |
 | `Can have (# additional Instilled Modifiers\|a second Instilled Modifier)` | More enchantments, which take no prefix or suffix | nothing to do |
 | `(#% to )?Maximum Quality.*` | More quality makes Omen of Catalysing Exaltation help more | follows it |
-| `Catalysts can be applied to this item` | Catalysts work here too. The planner only uses them on rings, amulets and jewels | in part |
-| `Can roll Ring Modifiers` | More modifiers can roll | can't plan this item yet, and says so |
-| `Can roll \w+ modifiers` | More modifiers can roll | can't plan this item yet, and says so |
-| `(Transforms\|When socketed, transforms) all .* modifiers.*` | Modifiers turn into another kind | can't plan this item yet, and says so |
+| `Catalysts can be applied to this item` | Catalysts work here too | follows it |
+| `Can roll Ring Modifiers` | Grasping Mail. It can roll what rings can | follows it |
+| `Can roll \w+ modifiers` | A special rune is in it, and more modifiers can roll | follows it |
+| `(Transforms\|When socketed, transforms) all .* modifiers.*` | A rune of Aldur was in it, and turned its elemental modifiers | follows it |
 | `Bears the Mark of the Abyssal Lord` | The next bone replaces this modifier | can't plan this item yet, and says so |
 | `Can have up to # Crafted Modifiers` | An item can have more modifiers from essences and alloys | can't plan this item yet, and says so |
 | `Gems (can be )?Socketed in .*\|Has no Sockets\|Has one socket of each colour` | Left over from the first game | nothing to do |
-| `Corrupting will always result in change` | Only matters to a Vaal Orb | nothing to do |
-| `Has (#\|1) Sockets?\|# to maximum Sockets` | Sockets take no prefix or suffix | nothing to do |
-| `This item gains bonuses from Socketed .*` | Only changes what runes give | nothing to do |
+| `Corrupting will always result in change` | A Vaal Orb always changes something | follows it |
+| `Has (#\|1) Sockets?\|# to maximum Sockets` | How many runes fit | follows it |
+| `This item gains bonuses from Socketed .*` | This base can have a socket, so it can hold a rune | follows it |
 | `Destroys all Augment Sockets on the item to create a Jewel Socket` | Sockets take no prefix or suffix | nothing to do |
 | `Only (Runes\|Soul Cores) can be Socketed in this item` | Sockets take no prefix or suffix | nothing to do |
 
 ## Bases with their own rules
 
-| Base | Prefixes and suffixes | Can never roll |
-|---|---|---|
-| Absent Amulet | 2 and 2 |  |
-| Ashen Staff | 3 and 3 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Bone Wand | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, increased Withered Magnitude, increased Decay inflicted, increased Exposure Effect, to maximum number of Elemental Infusions |
-| Breach Ring | 3 and 3 |  |
-| Distorted Amulet | 3 and 2 |  |
-| Druidic Staff | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, increased Withered Magnitude, increased Decay inflicted, increased Exposure Effect, to maximum number of Elemental Infusions |
-| Dusk Amulet | 4 and 2 |  |
-| Dusk Ring | 4 and 2 |  |
-| Frigid Wand | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Galvanic Wand | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Gelid Staff | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Gloam Amulet | 2 and 4 |  |
-| Gloam Ring | 2 and 4 |  |
-| Lament Amulet | 2 and 3 |  |
-| Paralysing Staff | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Penumbra Amulet | 5 and 1 |  |
-| Penumbra Ring | 5 and 1 |  |
-| Portent Amulet | 3 and 2 |  |
-| Pyrophyte Staff | 3 and 3 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Reaping Staff | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, increased Withered Magnitude, increased Decay inflicted, increased Exposure Effect, to maximum number of Elemental Infusions |
-| Refined Breach Ring | 3 and 3 |  |
-| Rending Staff | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Exposure Effect, to maximum number of Elemental Infusions |
-| Searing Wand | 3 and 3 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Tenebrous Amulet | 1 and 5 |  |
-| Tenebrous Ring | 1 and 5 |  |
-| Trarthan Cannon | 3 and 3 | Loads  additional bolts |
-| Twisted Amulet | 2 and 3 |  |
-| Volatile Wand | 3 and 3 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Voltaic Staff | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
-| Withered Wand | 3 and 3 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Exposure Effect, to maximum number of Elemental Infusions |
+| Base | Prefixes and suffixes | Augment sockets | Can never roll |
+|---|---|---|---|
+| Absent Amulet | 2 and 2 | 0 |  |
+| Ashen Staff | 3 and 3 | 2 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Bone Wand | 3 and 3 | 1 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, increased Withered Magnitude, increased Decay inflicted, increased Exposure Effect, to maximum number of Elemental Infusions |
+| Breach Ring | 3 and 3 | 0 |  |
+| Corona Amulet | 3 and 3 | 1 |  |
+| Distorted Amulet | 3 and 2 | 0 |  |
+| Druidic Staff | 3 and 3 | 2 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, increased Withered Magnitude, increased Decay inflicted, increased Exposure Effect, to maximum number of Elemental Infusions |
+| Dusk Amulet | 4 and 2 | 0 |  |
+| Dusk Ring | 4 and 2 | 0 |  |
+| Frigid Wand | 3 and 3 | 1 | to Level of all Fire Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Galvanic Wand | 3 and 3 | 1 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Gelid Staff | 3 and 3 | 2 | to Level of all Fire Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Gloam Amulet | 2 and 4 | 0 |  |
+| Gloam Ring | 2 and 4 | 0 |  |
+| Grasping Ring | 3 and 3 | 1 |  |
+| Kalguuran Forgehammer | 3 and 3 | 3 |  |
+| Kalguuran Shortsword | 3 and 3 | 2 |  |
+| Lament Amulet | 2 and 3 | 0 |  |
+| Paralysing Staff | 3 and 3 | 2 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Penumbra Amulet | 5 and 1 | 0 |  |
+| Penumbra Ring | 5 and 1 | 0 |  |
+| Portent Amulet | 3 and 2 | 0 |  |
+| Pyrophyte Staff | 3 and 3 | 2 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Reaping Staff | 3 and 3 | 2 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, increased Withered Magnitude, increased Decay inflicted, increased Exposure Effect, to maximum number of Elemental Infusions |
+| Refined Breach Ring | 3 and 3 | 0 |  |
+| Rending Staff | 3 and 3 | 2 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Exposure Effect, to maximum number of Elemental Infusions |
+| Runeforged Kalguuran Forgehammer | 3 and 3 | 3 |  |
+| Runemastered Spiritbone Crown | 3 and 3 | 3 |  |
+| Runic Shortsword | 3 and 3 | 2 |  |
+| Searing Wand | 3 and 3 | 1 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Stalking Belt | 3 and 3 | 1 |  |
+| Tenebrous Amulet | 1 and 5 | 0 |  |
+| Tenebrous Ring | 1 and 5 | 0 |  |
+| Trarthan Cannon | 3 and 3 | 2 | Loads  additional bolts |
+| Twisted Amulet | 2 and 3 | 0 |  |
+| Volatile Wand | 3 and 3 | 1 | to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Voltaic Staff | 3 and 3 | 2 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Chaos Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, chance when you gain a Power Charge to gain an additional Power Charge, increased Withered Magnitude, increased Decay inflicted |
+| Withered Wand | 3 and 3 | 1 | to Level of all Fire Spell Skills, to Level of all Cold Spell Skills, to Level of all Lightning Spell Skills, to Level of all Physical Spell Skills, increased Flammability Magnitude, increased Freeze Buildup, increased chance to Shock, chance when you gain a Power Charge to gain an additional Power Charge, increased Exposure Effect, to maximum number of Elemental Infusions |
 
-## Materials: the planner uses these (178)
+## Materials: the planner uses these (239)
 
 | Material | Works on | Needs | Notes |
 |---|---|---|---|
 | Adaptive Alloy | gloves, sceptre, staff, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
-| Adaptive Catalyst | amulet, ring |  | Adds quality that enhances Attribute modifiers on a ring or amulet Replaces other quality types |
+| Adaptive Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Attribute modifiers on a ring or amulet Replaces other quality types |
+| Altered Collarbone | amulet, belt, ring | rare | Desecrates a Rare Amulet, Ring or Belt with a chance for otherworldly modifiers |
 | Ancient Collarbone | amulet, belt, ring | rare | Desecrates a Rare Amulet, Ring or Belt |
+| Ancient Concentrated Liquid Fear | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Concentrated Liquid Isolation | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Concentrated Liquid Suffering | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Diluted Liquid Greed | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Diluted Liquid Guilt | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Diluted Liquid Ire | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
 | Ancient Jawbone | onehand, quiver, staff, weapon | rare | Desecrates a Rare Weapon or Quiver |
+| Ancient Liquid Despair | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Liquid Disgust | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Liquid Envy | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Liquid Paranoia | dexjewel radius_jewel, intjewel radius_jewel, radius_jewel strjewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Potent Liquid Contempt | radius_jewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted Fractured modifier |
+| Ancient Potent Liquid Ferocity | radius_jewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
+| Ancient Potent Liquid Melancholy | radius_jewel | rare | Removes a random modifer and Augments a Rare Time-Lost Jewel with a new guaranteed Crafted modifier |
 | Ancient Rib | armour | rare | Desecrates a Rare Armour |
+| Architect's Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | Modifies a Corrupted Equipment or Jewel item unpredictably or destroys it |
 | Astrid's Creativity | amulet, armour, belt, onehand, quiver, ring, staff, weapon |  | All: Can have 1 additional Crafted Modifier |
+| Atziri's Soul Core of Inoculation | boots |  | Boots: Corrupting will always result in change / +2% to Chaos Resistance for each Corrupted Item Equipped |
 | Auric Gold | amulet, ring |  | Applies a Greater Forgemark in place of a modifier of your choice on an Amulet or Ring |
-| Carapace Catalyst | amulet, ring |  | Adds quality that enhances Armour, Evasion and Energy Shield modifiers on a ring or amulet Replaces other quality types |
+| Betrayal of Aldur | onehand, staff, weapon | rare | Martial Or Caster Weapon: Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers |
+| Blazing Flux | amulet, armour, basic_jewel, belt, ring |  | Transforms a random Cold or Lightning Resistance modifier on an item to an equivalent Fire Resistance modifier |
+| Bloodbound Essence | weapon | rare | Removes a random modifier and augments a Rare Martial Weapon with a new guaranteed modifier |
+| Bloodvial of Eldra | armour |  | Applies a Bloodmark in place of a suffix modifier of your choice on an Armour Item |
+| Bloodvial of Komaki | dagger, mace, ranged, sceptre, spear, staff, sword, talisman, wand, warstaff |  | Applies a Bloodmark in place of a suffix modifier of your choice on a Weapon |
+| Bloodvial of Rithva | amulet, ring |  | Applies a Bloodmark in place of a suffix modifier of your choice on an Amulet or Ring |
+| Bloodvial of Sevira | amulet, belt |  | Applies a Bloodmark in place of a suffix modifier of your choice on an Amulet or Belt |
+| Breath of Aldur | onehand, staff, weapon | rare | Martial Or Caster Weapon: When socketed, transforms all Fire and Lightning modifiers to equivalent Cold modifiers |
+| Carapace Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Armour, Evasion and Energy Shield modifiers on a ring or amulet Replaces other quality types |
 | Celestial Alloy | axe, dagger, flail, mace, spear, sword, twohand, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | Chaos Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | rare | Removes a random modifier and augments a Rare item with a new random modifier |
-| Chayula's Catalyst | amulet, ring |  | Adds quality that enhances Chaos modifiers on a ring or amulet Replaces other quality types |
+| Chayula's Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Chaos modifiers on a ring or amulet Replaces other quality types |
+| Chilling Flux | amulet, armour, basic_jewel, belt, ring |  | Transforms a random Fire or Lightning Resistance modifier on an item to an equivalent Cold Resistance modifier |
+| Concentrated Liquid Fear | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Concentrated Liquid Isolation | basic_jewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Concentrated Liquid Suffering | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Crackling Flux | amulet, armour, basic_jewel, belt, ring |  | Transforms a random Fire or Cold Resistance modifier on an item to an equivalent Lightning Resistance modifier |
 | Crimson Iron | onehand, quiver, staff, weapon |  | Applies a Forgemark in place of a modifier of your choice on a Weapon or Quiver |
 | Cyclonic Alloy | body_armour, boots, gloves, helmet | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
-| Esh's Catalyst | amulet, ring |  | Adds quality that enhances Lightning modifiers on a ring or amulet Replaces other quality types |
+| Diluted Liquid Greed | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Diluted Liquid Guilt | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Diluted Liquid Ire | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Esh's Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Lightning modifiers on a ring or amulet Replaces other quality types |
 | Essence of Abrasion | axe, dagger, flail, mace, spear, sword, twohand weapon | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Essence of Alacrity | focus, staff, wand | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Essence of Battle | axe, dagger, flail, mace, spear, sword, twohand weapon | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Essence of Command | sceptre | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
+| Essence of Delirium | body_armour | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | Essence of Electricity | axe, dagger, flail, mace, spear, sword, twohand weapon | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Essence of Enhancement | armour | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Essence of Flames | axe, dagger, flail, mace, spear, sword, twohand weapon | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
@@ -101,10 +142,11 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Essence of the Breach | amulet, ring | rare | Removes a random modifier and augments a Rare item with a new guaranteed Fractured Crafted modifier |
 | Essence of the Infinite | amulet, armour, axe, belt, bow, crossbow, dagger, flail, mace, quiver, ring, sceptre, spear, staff, sword, talisman, wand, warstaff | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Essence of the Mind | amulet, belt, boots, gloves, helmet, ring | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
+| Essence of the Sanguar | staff, wand | rare | Removes a random modifier and augments a Rare Caster Weapon with a new guaranteed modifier |
 | Eternal Gold | amulet, ring |  | Applies a Perfect Forgemark in place of a modifier of your choice on an Amulet or Ring |
 | Exalted Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | rare | Augments a Rare item with a new random modifier |
 | Expansive Alloy | body_armour, boots, gloves, helmet | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
-| Flesh Catalyst | amulet, ring |  | Adds quality that enhances Life modifiers on a ring or amulet Replaces other quality types |
+| Flesh Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Life modifiers on a ring or amulet Replaces other quality types |
 | Fracturing Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | rare | Fracture a random modifier on a rare item with at least 4 Fracturable modifiers,  locking it in place. |
 | Gnawed Collarbone | amulet, belt, ring | rare | Desecrates a Rare Amulet, Ring or Belt |
 | Gnawed Jawbone | onehand, quiver, staff, weapon | rare | Desecrates a Rare Weapon or Quiver |
@@ -133,7 +175,13 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Greater Orb of Augmentation | any | magic | Augments a Magic item with a new random modifier |
 | Greater Orb of Transmutation | any | normal | Upgrades a Normal item to a Magic item with 1 modifier |
 | Greater Regal Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | magic | Upgrades a Magic item to a Rare item, adding 1 modifier |
+| Hinekora's Lock | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | Allows an item to foresee the result of the next Currency item used on it Modifying the item in any way removes the ability to foresee |
 | Incurable Hide | armour, belt |  | Applies a Greater Forgemark in place of a modifier of your choice on an Armour or Belt |
+| Ire of Aldur | onehand, staff, weapon | rare | Martial Or Caster Weapon: Transforms all Fire and Cold modifiers on the item into equivalent Lightning modifiers |
+| Kamasa's Orb of Sacrifice | amulet, belt, ring | rare | Upgrades a Corruption Enchantment on a Rare Amulet, Ring or Belt and removes a random Modifier |
+| Katla's Gloom | gloves |  | Gloves: Can roll Decay modifiers |
+| Kolr's Hunt | gloves |  | Gloves: Can roll Marksman modifiers |
+| Kopec's Orb of Sacrifice | armour | rare | Upgrades a Corruption Enchantment on a Rare Armour and removes a random Modifier |
 | Lesser Essence of Abrasion | axe, dagger, flail, mace, spear, sword, twohand weapon | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Lesser Essence of Alacrity | focus, staff, wand | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Lesser Essence of Battle | axe, dagger, flail, mace, spear, sword, twohand weapon | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
@@ -153,11 +201,16 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Lesser Essence of the Body | amulet, armour, belt, ring | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Lesser Essence of the Infinite | amulet, armour, axe, belt, bow, crossbow, dagger, flail, mace, quiver, ring, sceptre, spear, staff, sword, talisman, wand, warstaff | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
 | Lesser Essence of the Mind | amulet, belt, boots, gloves, helmet, ring | magic | Upgrades a Magic item to a Rare item, adding a guaranteed modifier |
+| Liquid Despair | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Liquid Disgust | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Liquid Envy | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Liquid Paranoia | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Medved's Tending | body_armour |  | Body Armour: Can roll Soul modifiers |
 | Mystic Alloy | boots, gloves, helmet, quiver, sceptre, staff, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
-| Necrotic Catalyst | amulet, ring |  | Adds quality that enhances Minion modifiers on a ring or amulet Replaces other quality types |
-| Neural Catalyst | amulet, ring |  | Adds quality that enhances Mana modifiers on a ring or amulet Replaces other quality types |
+| Necrotic Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Minion modifiers on a ring or amulet Replaces other quality types |
+| Neural Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Mana modifiers on a ring or amulet Replaces other quality types |
 | Omen of Abyssal Echoes | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory the next time you reveal Desecrated modifiers you can reroll the options once |
-| Omen of Catalysing Exaltation | amulet, jewel, ring |  | While this item is active in your inventory your next Exalted Orb will consume all Catalyst Quality to increase the chance of the corresponding type of Modifier |
+| Omen of Catalysing Exaltation | amulet, jewel, ring, ring_modifiers |  | While this item is active in your inventory your next Exalted Orb will consume all Catalyst Quality to increase the chance of the corresponding type of Modifier |
 | Omen of Dextral Annulment | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Orb of Annulment will remove only suffix modifiers |
 | Omen of Dextral Crystallisation | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next  Alloy, Perfect or Corrupted Essence will remove only Suffix modifiers |
 | Omen of Dextral Erasure | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Chaos Orb will remove only suffix modifiers |
@@ -165,6 +218,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Omen of Dextral Necromancy | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Desecration attempt will add only suffix modifiers |
 | Omen of Greater Exaltation | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Exalted Orb will add two random modifiers |
 | Omen of Light | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Orb of Annulment will remove only Desecrated modifiers |
+| Omen of Putrefaction | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Desecration attempt will replace all modifiers on the item creating an item with up to 6 Unrevealed modifiers and Corrupting the item |
 | Omen of Sinistral Annulment | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Orb of Annulment will remove only prefix modifiers |
 | Omen of Sinistral Crystallisation | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next  Alloy, Perfect or Corrupted Essence will remove only Prefix modifiers |
 | Omen of Sinistral Erasure | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | While this item is active in your inventory your next Chaos Orb will remove only prefix modifiers |
@@ -178,6 +232,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Orb of Annulment | any |  | Removes a random modifier from an item |
 | Orb of Augmentation | any | magic | Augments a Magic item with a new random modifier |
 | Orb of Transmutation | any | normal | Upgrades a Normal item to a Magic item with 1 modifier |
+| Passion of Aldur | onehand, staff, weapon | rare | Martial Or Caster Weapon: Transforms all Cold and Lightning modifiers on the item into equivalent Fire modifiers |
 | Perfect Chaos Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | rare | Removes a random modifier and augments a Rare item with a new random modifier |
 | Perfect Essence of Abrasion | axe, dagger, flail, mace, spear, sword, twohand weapon | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | Perfect Essence of Alacrity | focus, staff, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
@@ -202,6 +257,9 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Perfect Orb of Augmentation | any | magic | Augments a Magic item with a new random modifier |
 | Perfect Orb of Transmutation | any | normal | Upgrades a Normal item to a Magic item with 1 modifier |
 | Perfect Regal Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | magic | Upgrades a Magic item to a Rare item, adding 1 modifier |
+| Potent Liquid Contempt | basic_jewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted Fractured modifier |
+| Potent Liquid Ferocity | basic_jewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
+| Potent Liquid Melancholy | basic_jewel dexjewel, basic_jewel intjewel, basic_jewel strjewel | rare | Removes a random modifer and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier |
 | Preserved Collarbone | amulet, belt, ring | rare | Desecrates a Rare Amulet, Ring or Belt |
 | Preserved Cranium | jewel | rare | Desecrates a Rare Jewel |
 | Preserved Jawbone | onehand, quiver, staff, weapon | rare | Desecrates a Rare Weapon or Quiver |
@@ -209,7 +267,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Prismatic Alloy | axe, dagger, flail, focus, gloves, mace, sceptre, spear, sword, twohand, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | Protective Alloy | axe, belt, dagger, flail, mace, sceptre, shield, spear, sword, twohand, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | Raw Bloodstone | jewel |  | Applies a Forgemark in place of a modifier of your choice on a Jewel |
-| Reaver Catalyst | amulet, ring |  | Adds quality that enhances Attack modifiers on a ring or amulet Replaces other quality types |
+| Reaver Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Attack modifiers on a ring or amulet Replaces other quality types |
 | Refined Adaptive Catalyst | jewel |  | Adds quality that enhances Attribute modifiers on a jewel Replaces other quality types |
 | Refined Carapace Catalyst | jewel |  | Adds quality that enhances Armour, Evasion and Energy Shield modifiers on a jewel Replaces other quality types |
 | Refined Chayula's Catalyst | jewel |  | Adds quality that enhances Chaos modifiers on a jewel Replaces other quality types |
@@ -225,109 +283,57 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Refined Xoph's Catalyst | jewel |  | Adds quality that enhances Fire modifiers on a jewel Replaces other quality types |
 | Regal Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon | magic | Upgrades a Magic item to a Rare item, adding 1 modifier |
 | Runic Alloy | amulet, belt, ring | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
+| Sanguar Oil | amulet, ring |  | Apply an Upgrading Forgemark to a modifier of your choice on an Amulet or Ring, allowing you to upgrade the tier of the modifier at the Reforging Bench |
+| Sanguar Resin | onehand, quiver, staff, weapon |  | Apply an Upgrading Forgemark to a modifier of your choice on a Weapon or Quiver, allowing you to upgrade the tier of the modifier at the Reforging Bench |
+| Sanguar Thread | armour, belt |  | Apply an Upgrading Forgemark to a modifier of your choice on an Armour or Belt, allowing you to upgrade the tier of the modifier at the Reforging Bench |
 | Sanguine Iron | onehand, quiver, staff, weapon |  | Applies a Greater Forgemark in place of a modifier of your choice on a Weapon or Quiver |
 | Scarlet Hide | armour, belt |  | Applies a Forgemark in place of a modifier of your choice on an Armour or Belt |
 | Serle's Triumph | amulet, armour, belt, onehand, quiver, ring, staff, weapon |  | All: +1 Suffix Modifier allowed |
-| Sibilant Catalyst | amulet, ring |  | Adds quality that enhances Caster modifiers on a ring or amulet Replaces other quality types |
-| Skittering Catalyst | amulet, ring |  | Adds quality that enhances Speed modifiers on a ring or amulet Replaces other quality types |
+| Sibilant Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Caster modifiers on a ring or amulet Replaces other quality types |
+| Skittering Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Speed modifiers on a ring or amulet Replaces other quality types |
 | Sovereign Alloy | amulet, armour, axe, belt, dagger, flail, mace, ring, sceptre, spear, sword, twohand, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | Sovereign Iron | onehand, quiver, staff, weapon |  | Applies a Perfect Forgemark in place of a modifier of your choice on a Weapon or Quiver |
 | Swift Alloy | focus, gloves, ring, shield | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | The Runebinder's Alloy | bow, crossbow, sceptre, staff, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
 | The Runefather's Alloy | mace, spear, talisman, warstaff | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
+| Thrud's Might | onehand, staff, weapon |  | Martial Or Caster Weapon: Can roll Destruction modifiers |
 | Transcendent Alloy | axe, dagger, flail, focus, mace, spear, sword, twohand, wand | rare | Removes a random modifier and augments a Rare item with a new guaranteed modifier |
-| Tul's Catalyst | amulet, ring |  | Adds quality that enhances Cold modifiers on a ring or amulet Replaces other quality types |
+| Tul's Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Cold modifiers on a ring or amulet Replaces other quality types |
+| Uhtred's Sidereus | boots |  | Boots: Can roll Chronomancy modifiers |
 | Undying Hide | armour, belt |  | Applies a Perfect Forgemark in place of a modifier of your choice on an Armour or Belt |
-| Uul-Netol's Catalyst | amulet, ring |  | Adds quality that enhances Physical modifiers on a ring or amulet Replaces other quality types |
+| Uul-Netol's Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Physical modifiers on a ring or amulet Replaces other quality types |
+| Vaal Orb | amulet, armour, belt, jewel, onehand, quiver, ring, staff, weapon |  | Modifies an item unpredictably and Corrupts it |
+| Vaal Siphoner | amulet, ring | rare | Adds a kill threshold to a Corrupted Rare Jewellery item, when threshold is met Siphons a random modifier and improves the numeric values of other modifiers |
 | Vermilion Gold | amulet, ring |  | Applies a Forgemark in place of a modifier of your choice on an Amulet or Ring |
-| Xoph's Catalyst | amulet, ring |  | Adds quality that enhances Fire modifiers on a ring or amulet Replaces other quality types |
+| Void Flux | amulet, armour, basic_jewel, belt, ring |  | Transforms a random Fire, Cold or Lightning Resistance modifier on an item to an equivalent Chaos resistance modifier |
+| Vorana's Carnage | helmet |  | Helmet: Can roll Berserking modifiers |
+| Xoph's Catalyst | amulet, ring, ring_modifiers |  | Adds quality that enhances Fire modifiers on a ring or amulet Replaces other quality types |
+| Yaomac's Orb of Sacrifice | onehand, quiver, staff, weapon | rare | Upgrades a Corruption Enchantment on a Rare Weapon or Quiver and removes a random Modifier |
+| Yugul's Orb of Sacrifice | jewel | rare | Upgrades a Corruption Enchantment on a Rare Jewel and removes a random Modifier |
 
-## Materials: the planner can't use these yet, and says so (70)
-
-| Material | Works on | Needs | Notes |
-|---|---|---|---|
-| Altered Collarbone | amulet, ring, belt | rare | The planner doesn't know the otherworldly modifiers yet |
-| Ancient Concentrated Liquid Fear | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Concentrated Liquid Isolation | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Concentrated Liquid Suffering | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Diluted Liquid Greed | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Diluted Liquid Guilt | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Diluted Liquid Ire | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Liquid Despair | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Liquid Disgust | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Liquid Envy | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Liquid Paranoia | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Potent Liquid Contempt | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Potent Liquid Ferocity | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Ancient Potent Liquid Melancholy | radius_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Architect's Orb | any |  | It works on corrupted items, which the planner leaves alone |
-| Betrayal of Aldur | weapon, wand, staff, sceptre | rare | It turns elemental modifiers into another kind, which the planner doesn't follow yet |
-| Blazing Flux | any |  | It turns one resistance into another, which the planner doesn't follow yet |
-| Bloodbound Essence | weapon | rare | The planner doesn't have the modifier that this gives yet |
-| Bloodvial of Eldra | armour |  | The planner doesn't know what a Bloodmark turns into yet |
-| Bloodvial of Komaki | weapon, wand, staff, sceptre |  | The planner doesn't know what a Bloodmark turns into yet |
-| Bloodvial of Rithva | amulet, ring |  | The planner doesn't know what a Bloodmark turns into yet |
-| Bloodvial of Sevira | amulet, belt |  | The planner doesn't know what a Bloodmark turns into yet |
-| Breath of Aldur | weapon, wand, staff, sceptre | rare | It turns elemental modifiers into another kind, which the planner doesn't follow yet |
-| Chilling Flux | any |  | It turns one resistance into another, which the planner doesn't follow yet |
-| Concentrated Liquid Fear | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Concentrated Liquid Isolation | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Concentrated Liquid Suffering | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Crackling Flux | any |  | It turns one resistance into another, which the planner doesn't follow yet |
-| Diluted Liquid Greed | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Diluted Liquid Guilt | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Diluted Liquid Ire | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Essence of Delirium | any | rare | The planner doesn't have the modifier that this gives yet |
-| Essence of the Sanguar | wand, staff, sceptre | rare | The planner doesn't have the modifier that this gives yet |
-| Hinekora's Lock | any |  | It shows a result before you commit to it, which the planner doesn't follow yet |
-| Ire of Aldur | weapon, wand, staff, sceptre | rare | It turns elemental modifiers into another kind, which the planner doesn't follow yet |
-| Kamasa's Orb of Sacrifice | amulet, ring, belt | rare | It works on corrupted items, which the planner leaves alone |
-| Katla's Gloom | any |  | It lets the item roll more modifiers, and the planner doesn't know how often they come up yet |
-| Kolr's Hunt | any |  | It lets the item roll more modifiers, and the planner doesn't know how often they come up yet |
-| Kopec's Orb of Sacrifice | armour | rare | It works on corrupted items, which the planner leaves alone |
-| Liquid Despair | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Liquid Disgust | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Liquid Envy | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Liquid Paranoia | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Liquid Verisium | any |  | The planner doesn't have the modifiers that this gives a jewel yet |
-| Medved's Tending | armour |  | It lets the item roll more modifiers, and the planner doesn't know how often they come up yet |
-| Omen of Dextral Alchemy | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Dextral Coronation | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Greater Annulment | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Homogenising Coronation | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Homogenising Exaltation | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Putrefaction | any |  | It replaces everything with unrevealed modifiers and corrupts the item, which the planner doesn't follow yet |
-| Omen of Recombination | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Sinistral Alchemy | any |  | Nobody sells it, so the planner leaves it out |
-| Omen of Sinistral Coronation | any |  | Nobody sells it, so the planner leaves it out |
-| Passion of Aldur | weapon, wand, staff, sceptre | rare | It turns elemental modifiers into another kind, which the planner doesn't follow yet |
-| Perfect Flux | any |  | It turns one resistance into another, which the planner doesn't follow yet |
-| Potent Liquid Contempt | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Potent Liquid Ferocity | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Potent Liquid Melancholy | basic_jewel | rare | The planner doesn't have the modifiers that this gives a jewel yet |
-| Sanguar Oil | amulet, ring |  | It upgrades the tier of a modifier, which the planner doesn't follow yet |
-| Sanguar Resin | weapon, wand, staff, sceptre, quiver |  | It upgrades the tier of a modifier, which the planner doesn't follow yet |
-| Sanguar Thread | armour, belt |  | It upgrades the tier of a modifier, which the planner doesn't follow yet |
-| Thrud's Might | weapon, wand, staff, sceptre |  | It lets the item roll more modifiers, and the planner doesn't know how often they come up yet |
-| Uhtred's Sidereus | any |  | It lets the item roll more modifiers, and the planner doesn't know how often they come up yet |
-| Vaal Cultivation Orb | any |  | It works on corrupted items, which the planner leaves alone |
-| Vaal Siphoner | amulet, ring, belt | rare | It works on corrupted items, which the planner leaves alone |
-| Void Flux | any |  | It turns one resistance into another, which the planner doesn't follow yet |
-| Vorana's Carnage | any |  | It lets the item roll more modifiers, and the planner doesn't know how often they come up yet |
-| Yaomac's Orb of Sacrifice | weapon, wand, staff, sceptre, quiver | rare | It works on corrupted items, which the planner leaves alone |
-| Yugul's Orb of Sacrifice | any | rare | It works on corrupted items, which the planner leaves alone |
-
-## Materials: for a finished item only (7)
+## Materials: not in the game any more (9)
 
 | Material | Works on | Needs | Notes |
 |---|---|---|---|
-| Omen of Corruption | any |  | It corrupts the item, and then nothing can be changed any more. Keep it for a finished item |
+| Omen of Corruption | any |  | It doesn't drop any more in this version of the game |
+| Omen of Dextral Alchemy | any |  | It doesn't drop any more in this version of the game |
+| Omen of Dextral Coronation | any |  | It doesn't drop any more in this version of the game |
+| Omen of Greater Annulment | any |  | It doesn't drop any more in this version of the game |
+| Omen of Homogenising Coronation | any |  | It doesn't drop any more in this version of the game |
+| Omen of Homogenising Exaltation | any |  | It doesn't drop any more in this version of the game |
+| Omen of Recombination | any |  | It doesn't drop any more in this version of the game |
+| Omen of Sinistral Alchemy | any |  | It doesn't drop any more in this version of the game |
+| Omen of Sinistral Coronation | any |  | It doesn't drop any more in this version of the game |
+
+## Materials: for a finished item only (5)
+
+| Material | Works on | Needs | Notes |
+|---|---|---|---|
 | Omen of Sanctification | any | rare | It sanctifies the item, and then nothing can be changed any more. Keep it for a finished item |
-| Vaal Arcanist's Infuser | wand, staff, sceptre |  | It can corrupt the item, and then nothing can be changed any more. Keep it for a finished item |
-| Vaal Armourer's Infuser | any |  | It can corrupt the item, and then nothing can be changed any more. Keep it for a finished item |
-| Vaal Blacksmith's Infuser | weapon |  | It can corrupt the item, and then nothing can be changed any more. Keep it for a finished item |
-| Vaal Catalysing Infuser | amulet, ring |  | It can corrupt the item, and then nothing can be changed any more. Keep it for a finished item |
-| Vaal Orb | any |  | It corrupts the item, and then nothing can be changed any more. Keep it for a finished item |
+| Vaal Arcanist's Infuser | wand, staff, sceptre |  | It only raises the quality of a finished item, and can corrupt it |
+| Vaal Armourer's Infuser | any |  | It only raises the quality of a finished item, and can corrupt it |
+| Vaal Blacksmith's Infuser | weapon |  | It only raises the quality of a finished item, and can corrupt it |
+| Vaal Catalysing Infuser | amulet, ring |  | It only raises the quality of a finished item, and can corrupt it |
 
 ## Materials: these only change the numbers (2)
 
@@ -361,12 +367,11 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Ancient Rune of the Titan | any |  | It doesn't change the item's modifiers |
 | Arcanist's Etcher | wand, staff, sceptre |  | Quality doesn't change which modifiers the item has |
 | Armourer's Scrap | armour |  | Quality doesn't change which modifiers the item has |
-| Artificer's Orb | weapon, armour |  | It only adds a socket |
-| Artificer's Shard | any |  | It only adds a socket |
+| Artificer's Orb | weapon, armour |  | It only adds a socket. The planner counts on as many as the item can have |
+| Artificer's Shard | any |  | It only adds a socket. The planner counts on as many as the item can have |
 | Atmohua's Soul Core of Retreat | armour |  | It doesn't change the item's modifiers |
 | Atziri's Soul Core of Alacrity | any |  | It doesn't change the item's modifiers |
 | Atziri's Soul Core of Devotion | any |  | It doesn't change the item's modifiers |
-| Atziri's Soul Core of Inoculation | any |  | It doesn't change the item's modifiers |
 | Atziri's Soul Core of Vitality | armour |  | It doesn't change the item's modifiers |
 | Bat Idol | any |  | It doesn't change the item's modifiers |
 | Bear Idol | any |  | It doesn't change the item's modifiers |
@@ -556,6 +561,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Tzamoto's Soul Core of Ferocity | any |  | It doesn't change the item's modifiers |
 | Ulaman's Gaze | any |  | It doesn't change the item's modifiers |
 | Uromoti's Soul Core of Attenuation | any |  | It doesn't change the item's modifiers |
+| Vaal Cultivation Orb | any |  | It only works on unique items |
 | Ward Rune | any |  | It doesn't change the item's modifiers |
 | Warding Rune of Annihilation | any |  | It doesn't change the item's modifiers |
 | Warding Rune of Armature | any |  | It doesn't change the item's modifiers |
@@ -579,7 +585,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Xopec's Soul Core of Power | weapon, wand, staff, sceptre |  | It doesn't change the item's modifiers |
 | Zalatl's Soul Core of Insulation | any |  | It doesn't change the item's modifiers |
 
-## Materials: not for items at all (80)
+## Materials: not for items at all (82)
 
 | Material | Works on | Needs | Notes |
 |---|---|---|---|
@@ -605,6 +611,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Head of the King |  |  |  |
 | Kulemak's Invitation |  |  |  |
 | Lesser Jeweller's Orb |  |  | Sets a Skill Gem to have 3 Support Gem Sockets |
+| Liquid Verisium | any |  | Immediately start a Runic Remnant Encounter with a random Runic Inscription |
 | Medved's Crest of the Circle |  |  |  |
 | Medved's Saga |  |  | While this item is active in your inventory your next Logbook guarantees a Medved encounter in the revealed Biome |
 | Olroth's Crest of the Sun |  |  |  |
@@ -626,6 +633,7 @@ Made by `tools/build_craft_rules.py`. Change the lists in there, not this page.
 | Origin Core |  |  |  |
 | Origin Cradle |  |  |  |
 | Origin Spark |  |  |  |
+| Perfect Flux | any |  | Upgrades the Skills on an item to Level 20 |
 | Perfect Jeweller's Orb |  |  | Sets a Skill Gem to have 5 Support Gem Sockets |
 | Raven's Reflection |  |  |  |
 | Regal Shard |  |  |  |

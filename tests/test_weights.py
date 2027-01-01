@@ -65,12 +65,22 @@ class Weights(unittest.TestCase):
         self.assertIn("weight 1000 to 250", self.run_it("--check"))
         self.assertEqual(self.tier("Rings", "s|Strength|74", text)[2], 1000)
         said = self.run_it()
-        self.assertIn("4 changes", said)
+        self.assertIn("6 changes", said)  # two of them on the Grasping Mail too
         self.assertEqual(self.tier("Rings", "s|Strength|74", text)[2:], [250, "poe2db"])
         self.assertEqual(self.tier("Rings", "s|AllAttributes|33", "")[1], "+(12-14) to all Attributes")
         self.assertIsNone(self.tier("Rings", "s|Dexterity|1", ""))
         self.assertEqual(self.tier("Rings", "s|NewThing|10", ""), [10, "+(1-2) to Newness", 300, "poe2db"])
         self.assertIn("up to date", self.run_it())
+
+    def test_a_type_without_a_page_follows_the_ones_it_copies(self):
+        """A Grasping Mail rolls what other body armour does, and a ring's modifiers that body armour doesn't have."""
+        both, ring = "s|Strength|74", "s|IncreasedCastSpeed|1"
+        was = self.tier("Grasping_Mail", both, "+(31-33) to Strength")
+        cast = self.live["Rings"][ring][0][1]
+        self.live["Rings"][both][0][0] = self.live["Rings"][ring][0][0] = 321
+        self.run_it()
+        self.assertEqual(self.tier("Grasping_Mail", both, "+(31-33) to Strength"), was)
+        self.assertEqual(self.tier("Grasping_Mail", ring, cast)[2:], [321, "poe2db"])
 
     def test_borrowed_weights_follow(self):
         """Shields have no weights on poe2db, so theirs come from bucklers."""

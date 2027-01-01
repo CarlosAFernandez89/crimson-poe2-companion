@@ -52,9 +52,14 @@ def main() -> int:
     parser.add_argument("--have", action="append", default=[], metavar="MOD:TIER[:fractured|desecrated|crafted]", help="a modifier on your item")
     parser.add_argument("--use", action="append", default=[], metavar="MATERIAL", help="what your own step uses")
     parser.add_argument("--on", default="", metavar="BASE", help='the base, if it has rules of its own, such as "Dusk Ring"')
-    parser.add_argument("--rune", action="append", default=[], choices=crafting.RUNES, help="a rune the plan may use")
+    parser.add_argument("--rune", action="append", default=[], choices=crafting.RUNE_LINES, help="a rune the plan may use")
+    parser.add_argument("--sockets", type=int, help="how many augment sockets the item has or can get")
+    parser.add_argument("--enchant", metavar="WORDS", help="finish with this corruption enchantment")
+    parser.add_argument("--upgraded", action="store_true", help="and upgrade it with an Orb of Sacrifice")
+    parser.add_argument("--siphon", action="store_true", help="finish with a Vaal Siphoner")
+    parser.add_argument("--turn", choices=crafting.load()["turns"]["damage"], help="finish with the rune of Aldur that turns all elemental damage into this")
     parser.add_argument("--careful", action="store_true", help="plan only steps that can't lose a wanted modifier or a place for one")
-    parser.add_argument("--allow", action="append", default=[], metavar="MATERIAL", help="Essence of the Breach: may take a prefix for more quality")
+    parser.add_argument("--allow", action="append", default=[], metavar="MATERIAL", help="Essence of the Breach: may take a prefix for more quality. Omen of Putrefaction: may corrupt the item")
     parser.add_argument("--white", action="store_true", help="your item is white")
     parser.add_argument("--blue", action="store_true", help="your item is blue")
     parser.add_argument("--json", action="store_true")
@@ -74,7 +79,7 @@ def main() -> int:
         if o.command == "mods":
             for index, mod in enumerate(data["items"][item]["mods"]):
                 best = mod["tiers"][0]
-                kind = "desecrated" if mod.get("desecrated") else "essence or alloy" if mod.get("only") else f"{len(mod['tiers'])} tiers, {best[3]}"
+                kind = crafting.source(mod) or f"{len(mod['tiers'])} tiers, {best[3]}"
                 print(f"{index:3}  {'suffix' if mod['side'] else 'prefix'}  {crafting.one_line(best[1])}  ({kind})")
             return 0
         if o.command == "materials":
@@ -83,6 +88,17 @@ def main() -> int:
         request = crafting.start_from(mine) if mine else {"level": 82} | crafting.base_rules(o.on)
         request |= {"level": o.level} if o.level else {}
         request["runes"] = sorted({*request.get("runes", []), *o.rune})
+        request |= {"sockets": o.sockets} if o.sockets is not None else {}
+        finish = {"upgraded": o.upgraded, "siphon": o.siphon} | ({"rune": data["turns"]["damage"][o.turn]} if o.turn else {})
+        if o.enchant:
+            found = [at for at, one in enumerate(data["items"][item]["enchants"]) if all(word in one["text"].lower() for word in o.enchant.lower().split())]
+            if len(found) != 1:
+                raise crafting.CraftError("Pick one of:\n  " + "\n  ".join(one["text"] for one in data["items"][item]["enchants"]))
+            finish["enchant"] = found[0]
+        request["finish"] = finish
+        end = {"end": crafting.ending(mine, finish)} if mine and mine["corrupted"] else {}
+        if "from" in request:
+            request["from"] |= end
         with crafting.Engine() as engine:
             plan = engine.ask(cmd="solve", item=item, want=o.want, base=o.base, effort=o.effort, without=o.without, careful=o.careful, allow=o.allow,
                               prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)}, **request)
@@ -94,7 +110,7 @@ def main() -> int:
                 mod, tier, *marks = text.split(":")
                 mods.append({"mod": int(mod), "tier": int(tier)} | dict.fromkeys(marks, True))
             here = {"fresh": True} if o.white or mine and mine["rarity"] == "Normal" else \
-                {"rare": mine["rarity"] == "Rare" if mine else not o.blue, "mods": mods, "runes": mine["runes"] if mine else []}
+                {"rare": mine["rarity"] == "Rare" if mine else not o.blue, "mods": mods, "runes": mine["runes"] if mine else []} | end
             if o.command == "step":
                 yours = crafting.check_step(engine, item, o.use, **here)
                 before = None if "fresh" in here else engine.ask(cmd="next", ways=1, **here)["have"]

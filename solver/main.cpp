@@ -8,6 +8,8 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#undef near
+#undef far
 #endif
 
 #include "simulate.h"
@@ -34,12 +36,24 @@ static Item readItem(const std::string& id, const Json& j) {
         mod.lich = m["lich"].str();
         mod.desecrated = (bool)m["desecrated"];
         mod.only = (bool)m["only"];
+        mod.other = (bool)m["other"];
+        mod.rune = m["rune"].str();
+        mod.made = m["made"].str();
+        mod.kin = m["kin"].str();
+        mod.element = m["element"].str();
+        for (auto& v : m["blood"].list) mod.blood.push_back(v.str());
+        for (auto& v : m["steps"].list) mod.steps.push_back((int)v.num());
+        if (!mod.rune.empty() && !std::count(it.more.begin(), it.more.end(), mod.rune)) it.more.push_back(mod.rune);
         for (auto& t : m["tags"].list) mod.tags.push_back(t.str());
         for (auto& t : m["tiers"].list) mod.tiers.push_back({(int)t.list[0].num(), t.list[1].str(), t.list[2].num(), t.list[3].str()});
         it.mods.push_back(std::move(mod));
     }
-    for (auto& e : j["essences"].list) it.essences.push_back({e["name"].str(), (bool)e["swap"], (int)e["mod"].num(), (int)e["tier"].num()});
+    for (auto& e : j["essences"].list) it.essences.push_back({e["name"].str(), (bool)e["swap"], (int)e["mod"].num(), (int)e["tier"].num(), (bool)e["emotion"], (bool)e["either"]});
     for (auto& [tag, name] : j["catalysts"].map) it.catalysts.push_back({tag, name.str()});
+    for (auto& e : j["enchants"].list) it.enchants.push_back({e["text"].str(), e["group"].str(), e["upgraded"].str()});
+    it.upgrade = j["level_35"].str();
+    it.sacrifice = j["sacrifice"].str();
+    it.sockets = (int)j["sockets"].num();
     return it;
 }
 
@@ -63,12 +77,16 @@ static Target findMod(const Item& it, std::string text) {
     else {
         std::vector<int> hits;
         for (size_t i = 0; i < it.mods.size(); i++) {
-            std::string all = lower(flat(it.mods[i].tiers[0].text) + (it.mods[i].side ? " suffix" : " prefix") + (it.mods[i].desecrated ? " desecrated" : ""));
+            std::string all = lower(flat(it.mods[i].tiers[0].text) + (it.mods[i].side ? " suffix" : " prefix") + (it.mods[i].desecrated ? " desecrated " : " ") + it.mods[i].rune + " " + it.mods[i].made);
+            for (auto& vial : it.mods[i].blood) all += " " + lower(vial);
             std::istringstream words(lower(text));
             bool ok = true;
             for (std::string w; words >> w;) ok &= all.find(w) != std::string::npos;
             if (ok) hits.push_back((int)i);
         }
+        // The one that needs nothing special is meant, unless the words say otherwise
+        auto special = [&](int i) { auto& m = it.mods[(size_t)i]; return m.other || !m.rune.empty() || !m.blood.empty() || !m.made.empty(); };
+        if (std::count_if(hits.begin(), hits.end(), special) == (long)hits.size() - 1) std::erase_if(hits, special);
         if (hits.size() > 1) {
             std::string list;
             for (int i : hits) list += "\n  " + std::to_string(i) + "  " + (it.mods[i].side ? "suffix  " : "prefix  ") + flat(it.mods[i].tiers[0].text);
@@ -94,7 +112,7 @@ static Request readRequest(const Json& data, const Json& j) {
     q.more = j["more_quality"].num(0);
     q.untested = (bool)j["untested"];
     q.careful = (bool)j["careful"];
-    for (auto& name : j["allow"].list) q.breach |= name.str() == "Essence of the Breach";
+    for (auto& name : j["allow"].list) { q.breach |= name.str() == "Essence of the Breach"; q.rot |= name.str() == "Omen of Putrefaction"; }
     for (auto& [name, p] : data["prices"].map) q.prices[name] = p.num();
     for (auto& [name, p] : j["prices"].map) q.prices[name] = p.num();
     for (auto& name : j["without"].list) q.prices.erase(name.str());
@@ -104,9 +122,58 @@ static Request readRequest(const Json& data, const Json& j) {
     if (q.targets.empty() || q.targets.size() > MAX_TARGETS) throw std::runtime_error("Pick 1 to 6 modifiers");
     std::stable_sort(q.targets.begin(), q.targets.end(), [&](auto& a, auto& b) { return q.item.mods.at(a.mod).side < q.item.mods.at(b.mod).side; });
     for (int s : {0, 1}) q.limits[s] = (int)std::clamp(j["limits"].list.size() == 2 ? j["limits"].list[s].num() : 0., -2., 2.);
-    for (auto& name : j["runes"].list) for (int k : {0, 1}) if (name.str() == RUNES[k] && q.item.cap && q.item.kind != "jewel") q.runes |= 1 << k;
+    for (int damage : {0, 1}) for (auto& [element, name] : data["turns"][damage ? "damage" : "resistance"].map) q.turns[damage][element] = name.str();
+    // The runes it may use: the ones the player allows, and the ones a wanted modifier or the item they have can't do without
+    int must = 0, held = 0;
+    auto rune = [&](const std::string& name) {
+        for (int k : {0, 1}) { if (name == RUNES[k]) return 1 << k; if (k < (int)q.item.more.size() && name == q.item.more[k]) return ROLLS << k; }
+        for (auto& [element, aldur] : q.turns[1]) if (name == aldur) return TURNED;
+        return 0;
+    };
+    auto& from = j["from"];
+    for (auto& name : (from["have"].kind == Json::Map ? from["have"] : from)["runes"].list) held |= rune(name.str());
+    if (from["have"]["turned"] || from["turned"]) held |= TURNED;
+    for (auto& t : q.targets) { auto& m = q.item.mods.at(t.mod); if (!m.rune.empty()) must |= rune(m.rune); if (!m.made.empty()) must |= TURNED; }
+    auto& finish = j["finish"];
+    if (auto& name = finish["rune"]; name) {
+        for (auto& [element, aldur] : q.turns[1]) if (name.str() == aldur) q.turn = Model::elementIndex(element);
+        if (q.turn < 0) throw std::runtime_error(name.str() + " isn't a rune that turns damage");
+        if (must & TURNED) throw std::runtime_error("The item can only use one rune of Aldur, and a modifier you want needs one already");
+        must |= TURNED;
+    }
+    if (q.item.cap && q.item.kind != "jewel") for (auto& name : j["runes"].list) q.runes |= rune(name.str());
+    q.sockets = std::clamp((int)j["sockets"].num(q.item.sockets), 0, 6);
+    q.sockets = std::max(q.sockets, std::popcount(unsigned(held)));
+    if (std::popcount(unsigned(must | held)) > q.sockets) {
+        std::string needs;
+        for (auto& t : q.targets) { auto& m = q.item.mods[t.mod]; for (auto& name : {m.rune, m.made}) if (!name.empty() && needs.find(name) == std::string::npos) needs += (needs.empty() ? "" : " and ") + name; }
+        if (q.turn >= 0) needs += (needs.empty() ? "" : " and ") + finish["rune"].str();
+        throw std::runtime_error("This needs " + (needs.empty() ? "a rune" : needs) + ", and the item has " + (q.sockets ? "only " + std::to_string(q.sockets) + (q.sockets > 1 ? " augment sockets" : " augment socket") : "no augment socket") + " for it");
+    }
+    q.runes = q.sockets ? q.runes | must | held : 0;
+    // The corrupted finish
+    if (auto& e = finish["enchant"]; e.kind == Json::Number) {
+        q.enchant = (int)e.num();
+        if (q.enchant < 0 || q.enchant >= (int)q.item.enchants.size()) throw std::runtime_error("There's no such corruption enchantment for this kind of item");
+        q.upgraded = (bool)finish["upgraded"];
+        if (q.upgraded && q.item.enchants[(size_t)q.enchant].upgraded.empty()) throw std::runtime_error("That enchantment can't be upgraded");
+    }
+    q.siphon = (bool)finish["siphon"];
+    if (q.siphon && q.item.id != "Rings" && q.item.id != "Amulets") throw std::runtime_error("A Vaal Siphoner only works on jewellery");
+    if (q.siphon && q.upgraded) throw std::runtime_error("An Orb of Sacrifice and a Vaal Siphoner don't work on the same item");
     int sides[2] = {}, most[2];
+    for (auto& t : q.targets) sides[q.item.mods.at(t.mod).side]++;
     for (int s : {0, 1}) most[s] = std::max(0, (q.item.cap ? q.item.cap : 1) + q.limits[s]) + (s && (q.runes & FOURTH_SUFFIX));
+    // A liquid emotion can trade a place on one side for one on the other
+    for (auto& e : q.item.essences) if (int bit = Model::grants(q.item.mods[e.mod]) & (FOURTH_SUFFIX | FOURTH_PREFIX)) {
+        int side = bit == FOURTH_SUFFIX;
+        bool mine = std::any_of(q.targets.begin(), q.targets.end(), [&](auto& t) { return t.mod == e.mod; });
+        for (auto& h : from["mods"].list) mine |= h["mod"].num(-1) == e.mod;
+        if (from["have"]["grown"]) mine |= from["have"]["grown"].str() == (side ? "suffix" : "prefix");
+        if (mine || (sides[side] == most[side] + 1 && sides[1 - side] < most[1 - side] && !q.grown)) { q.grown |= bit; most[side]++; }
+    }
+    if (q.grown == (FOURTH_SUFFIX | FOURTH_PREFIX)) throw std::runtime_error("An item can only have one fractured modifier");
+    sides[0] = sides[1] = 0;
     for (size_t i = 0; i < q.targets.size(); i++) {
         auto& t = q.targets[i];
         auto& m = q.item.mods.at(t.mod);
@@ -117,8 +184,10 @@ static Request readRequest(const Json& data, const Json& j) {
         if (!m.only && m.tiers[t.tier].level > q.level) throw std::runtime_error(flat(m.tiers[t.tier].text) + " needs an item of level " + std::to_string(m.tiers[t.tier].level));
         for (size_t k = 0; k < i; k++) if (auto& o = q.item.mods[q.targets[k].mod]; o.family == m.family && o.side == m.side) throw std::runtime_error("An item can't have both " + flat(o.tiers[0].text) + " and " + flat(m.tiers[0].text));
     }
-    int once[2] = {};
-    for (auto& t : q.targets) { auto& m = q.item.mods[t.mod]; once[0] += m.desecrated; once[1] += m.only; }
+    int once[2] = {}, fractured = 0;
+    for (auto& t : q.targets) { auto& m = q.item.mods[t.mod]; once[0] += m.desecrated; once[1] += m.crafted(); fractured += !m.blood.empty() || Model::grants(m); }
+    if (fractured > 1) throw std::runtime_error("An item can only have one fractured modifier, and more than one of these always is");
+    for (auto& t : q.targets) if (!q.item.mods[t.mod].blood.empty() && q.level < 65) throw std::runtime_error("Bloodvials need an item of level 65 or more");
     if (once[0] > 1) throw std::runtime_error("An item can only have one desecrated modifier");
     if (once[1] > (q.runes & SECOND_CRAFTED ? 2 : 1)) throw std::runtime_error(q.runes & SECOND_CRAFTED ? "An item can only have two modifiers from essences or alloys" : "An item can only have one modifier from an essence or alloy, or two with Astrid's Creativity");
     return q;
@@ -135,7 +204,8 @@ static std::string materials(const Move& m) {
     return out.done();
 }
 static const char* kindName(Kind k) {
-    static const char* NAMES[] = {"augment", "regal", "essence", "annul", "annul_desecrated", "chaos", "exalt", "exalt_two", "bone", "bone_replace", "abyss_bone", "swap", "fracture", "forge", "alchemy", "socket"};
+    static const char* NAMES[] = {"augment", "regal", "essence", "annul", "annul_desecrated", "chaos", "exalt", "exalt_two", "bone", "bone_replace", "abyss_bone", "swap", "fracture", "forge", "alchemy", "socket",
+                                  "flux", "turn", "upgrade", "blood", "vaal", "architect", "sacrifice", "siphon", "putrefy"};
     return NAMES[(int)k];
 }
 static int goodMask(const State& s, int n) { int mask = 0; for (int i = 0; i < n; i++) mask |= (s.t[i] == 1) << i; return mask; }
@@ -144,11 +214,12 @@ static std::string maskList(const Model& m, int mask) {
     for (int i = 0; i < m.n; i++) if (mask >> i & 1) out.raw(number(m.q.targets[i].mod));
     return out.done();
 }
+static const char* END[4] = {"", "corrupted", "enchanted", "finished"};
 static std::string describe(const Model& m, const State& s) {
     static const char* SIDE[] = {"prefix", "suffix"};
     Out out('{');
-    int low = 0;
-    for (int i = 0; i < m.n; i++) low |= (s.t[i] == 2) << i;
+    int low = 0, like = 0, near = 0;
+    for (int i = 0; i < m.n; i++) { low |= (s.t[i] == LOW) << i; like |= (s.t[i] == LIKE) << i; near |= (s.t[i] == NEARLY) << i; }
     auto mark = [&](const char* name, int v) { if (v) out.put(name, v < 3 ? quote(SIDE[v - 1]) : number(m.q.targets[v - 3].mod)); };
     out.put("rare", s.rare ? "true" : "false").put("good", maskList(m, goodMask(s, m.n))).put("low", maskList(m, low)).put("junk", "[" + number(s.junk[0]) + "," + number(s.junk[1]) + "]");
     mark("fractured", s.fractured);
@@ -156,7 +227,15 @@ static std::string describe(const Model& m, const State& s) {
     mark("crafted", s.crafted);
     mark("second", s.second);
     if (s.runes & MORE_QUALITY) out.put("more_quality", "true");
-    if (s.runes & ~MORE_QUALITY) { Out runes('['); for (int k : {0, 1}) if (s.runes >> k & 1) runes.raw(quote(RUNES[k])); out.put("runes", runes.done()); }
+    if (like) out.put("like", maskList(m, like));
+    if (near) out.put("near", maskList(m, near));
+    if (int grown = s.runes & m.q.grown) out.str("grown", grown == FOURTH_SUFFIX ? "suffix" : "prefix");
+    Out runes('[');
+    bool any = false;
+    for (int bit : {FOURTH_SUFFIX, SECOND_CRAFTED, ROLLS, ROLLS << 1}) if (s.runes & m.q.runes & bit) { runes.raw(quote(m.runeName(bit))); any = true; }
+    if (any) out.put("runes", runes.done());
+    if (s.runes & TURNED) out.put("turned", "true");
+    if (s.end) out.str("end", END[s.end]);
     return out.done();
 }
 // The warnings that go with a step
@@ -169,7 +248,9 @@ static std::string describe(const Model& m, const Move& k) {
     Out out('{');
     out.str("kind", kindName(k.kind)).put("use", materials(k)).num("cost", k.cost);
     if (k.side >= 0) out.str("side", k.side ? "suffix" : "prefix");
-    if (k.target >= 0 && k.kind != Kind::Socket) out.num("gives", m.q.targets[k.target].mod);
+    if (k.target >= 0 && k.kind != Kind::Socket && k.kind != Kind::Turn) out.num("gives", m.q.targets[k.target].mod);
+    if (k.also >= 0) out.num("or", m.q.targets[k.also].mod);
+    if (k.lock) out.put("lock", "true");
     return out.done();
 }
 
@@ -177,7 +258,7 @@ static std::string describe(const Model& m, const Move& k) {
 static std::string stages(const Model& m, const Solver& v) {
     struct Stage { double in = 0, value = 0, chance = 0, over = 0; std::map<int, double> flow; std::map<int, double> uses, up, down; std::map<int, std::pair<double, uint32_t>> typical; };
     std::map<int, Stage> all;
-    auto id = [&](const State& s) { return goodMask(s, m.n) | s.rare << MAX_TARGETS; };
+    auto id = [&](const State& s) { return goodMask(s, m.n) | s.rare << MAX_TARGETS | s.end << (MAX_TARGETS + 1); };
     auto alive = [&](uint32_t s) { return 1 - v.fail[s]; };
     std::map<int, double> begin;
     if (v.given && v.policy[v.find(*v.given)] != -1) begin[id(*v.given)] = 1;
@@ -211,7 +292,6 @@ static std::string stages(const Model& m, const Solver& v) {
     int at = std::max_element(begin.begin(), begin.end(), [](auto& a, auto& b) { return a.second < b.second; })->first;
     while (std::find(path.begin(), path.end(), at) == path.end()) {
         path.push_back(at);
-        if ((at & goal) == goal) break;
         int next = -1;
         double best = 0;
         for (auto& [b, f] : all[at].flow) {
@@ -226,7 +306,8 @@ static std::string stages(const Model& m, const Solver& v) {
     for (int p : path) {
         Stage& g = all[p];
         Out one('{');
-        one.put("rare", p >> MAX_TARGETS ? "true" : "false").put("good", maskList(m, p & goal)).num("left", g.value / g.in).num("finish", g.chance / g.in).num("give_up", g.over / g.in);
+        if (int end = p >> (MAX_TARGETS + 1)) one.str("end", END[end]);
+        one.put("rare", p >> MAX_TARGETS & 1 ? "true" : "false").put("good", maskList(m, p & goal)).num("left", g.value / g.in).num("finish", g.chance / g.in).num("give_up", g.over / g.in);
         std::vector<std::pair<double, int>> order;
         double total = 0;
         for (auto& [w, u] : g.uses) { order.push_back({u, w}); total += u; }
@@ -248,10 +329,18 @@ static std::string stages(const Model& m, const Solver& v) {
 static State readState(const Json& j, const Model& m) {
     State s;
     auto target = [&](int mod) { for (int i = 0; i < m.n; i++) if (m.q.targets[i].mod == mod) return i; return -1; };
-    auto runes = [&](const Json& names) { for (auto& name : names.list) for (int k : {0, 1}) if (name.str() == RUNES[k] && (m.q.runes >> k & 1)) s.runes |= uint8_t(1 << k); };
+    auto runes = [&](const Json& h) {
+        for (auto& name : h["runes"].list) {
+            for (int bit : {FOURTH_SUFFIX, SECOND_CRAFTED, ROLLS, ROLLS << 1}) if (name.str() == m.runeName(bit)) s.runes |= uint8_t(bit & m.q.runes);
+            for (auto& [element, aldur] : m.q.turns[1]) if (name.str() == aldur) s.runes |= uint8_t(TURNED & m.q.runes);
+        }
+        if (h["turned"]) s.runes |= uint8_t(TURNED & m.q.runes);
+        if (m.q.corrupt()) for (int i : {1, 2, 3}) if (h["end"].str() == END[i]) s.end = (uint8_t)i;
+    };
     if (auto& h = j["have"]; h.kind == Json::Map) {
         s.rare = (bool)h["rare"];
-        for (int value : {1, 2}) for (auto& g : h[value == 1 ? "good" : "low"].list) if (int t = target((int)g.num()); t >= 0) s.t[t] = (uint8_t)value;
+        static const char* VALUE[] = {"", "good", "low", "like", "near"};
+        for (int value : {GOOD, LOW, LIKE, NEARLY}) for (auto& g : h[VALUE[value]].list) if (int t = target((int)g.num()); t >= 0) s.t[t] = (uint8_t)(value < m.values(t) ? value : LOW);
         for (int side : {0, 1}) if (h["junk"].list.size() == 2) s.junk[side] = (uint8_t)std::clamp(h["junk"].list[side].num(), 0., (double)m.most(side));
         auto mark = [&](const char* name) {
             auto& v = h[name];
@@ -262,28 +351,24 @@ static State readState(const Json& j, const Model& m) {
         s.desecrated = mark("desecrated");
         s.crafted = mark("crafted");
         s.second = mark("second");
-        runes(h["runes"]);
+        runes(h);
+        if (auto& side = h["grown"]; side) s.runes |= uint8_t((side.str() == "suffix" ? FOURTH_SUFFIX : FOURTH_PREFIX) & m.q.grown);
         if (h["more_quality"]) s.runes |= MORE_QUALITY;
         return s;
     }
     s.rare = (bool)j["rare"];
-    runes(j["runes"]);
+    runes(j);
+    std::vector<Model::Has> has;
     for (auto& h : j["mods"].list) {
-        int mod = (int)h["mod"].num(-1), tier = (int)h["tier"].num(1) - 1, side = h["side"].str() == "suffix", t = -1;
-        if (mod >= 0) {
-            auto& has = m.q.item.mods.at(mod);
-            side = has.side;
-            if (has.family == "LocalMaximumQuality") s.runes |= MORE_QUALITY;
-            t = target(mod);
-            for (int i = 0; i < m.n && t < 0 && !has.desecrated; i++) if (auto& w = m.q.item.mods[m.q.targets[i].mod]; w.family == has.family && w.side == side) { t = i; tier = 999; }
-        }
-        uint8_t value = uint8_t(t >= 0 ? 3 + t : 1 + side);
-        if (t >= 0) s.t[t] = tier <= m.q.targets[t].tier ? 1 : 2; else if (++s.junk[side] > m.most(side)) throw std::runtime_error("That item has too many modifiers");
-        if (h["fractured"]) s.fractured = value;
-        if (h["desecrated"]) s.desecrated = value;
-        if (h["crafted"]) Model::craft(s, value);
+        int mod = (int)h["mod"].num(-1);
+        has.push_back({mod, (int)h["tier"].num(1) - 1, mod >= 0 ? m.q.item.mods.at(mod).side : h["side"].str() == "suffix", 255, (bool)h["desecrated"], (bool)h["crafted"], (bool)h["fractured"]});
+        if (has.back().crafted && !m.canCraft(s)) throw std::runtime_error("That item has too many crafted modifiers");
+        if (has.back().crafted) Model::craft(s, 1);
+        if (mod >= 0) s.runes |= uint8_t(Model::grants(m.q.item.mods[mod]) & (MORE_QUALITY | m.q.grown));
     }
-    if (s.second && !(s.runes & SECOND_CRAFTED)) throw std::runtime_error("That item has too many crafted modifiers");
+    s.crafted = s.second = 0;
+    for (int side : {0, 1}) if (std::count_if(has.begin(), has.end(), [&](auto& h) { return h.side == side; }) > m.room(s, side)) throw std::runtime_error("That item has too many modifiers");
+    m.place(s, has);
     if (m.count(s, 0) > m.room(s, 0) || m.count(s, 1) > m.room(s, 1)) throw std::runtime_error("That item has too many modifiers");
     return s;
 }
@@ -295,7 +380,10 @@ static void outlook(Out& out, const Solver& v, int64_t at) {
     if (k >= 0) { Out use('['); for (auto& part : v.m.moves[v.what[k]].materials) use.raw(quote(part.first)); out.put("then", use.done()); }
 }
 static std::string solve(const Json& data, const Json& j, Session& session, std::atomic<bool>* stop) {
-    auto model = std::make_unique<Model>(readRequest(data, j));
+    Request request = readRequest(data, j);
+    auto model = std::make_unique<Model>(request);
+    // Modifiers of other elements make a big craft too big. They only help a bit
+    if (Solver(*model, 1).size() > Solver::MOST) { request.kin = false; model = std::make_unique<Model>(request); }
     int threads = (int)j["threads"].num();
     if (threads < 1) threads = std::max(1, (int)std::thread::hardware_concurrency() - 1);
     auto solver = std::make_unique<Solver>(*model, threads);
@@ -322,14 +410,15 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
     if (v.given) {
         mine.rare = given.rare;
         mine.runes = given.runes;
+        mine.end = given.end;
         for (auto& h : j["from"]["mods"].list) {
             int mod = (int)h["mod"].num(-1);
-            mine.has.push_back({mod, (int)h["tier"].num(1) - 1, mod >= 0 ? m.q.item.mods.at(mod).side : h["side"].str() == "suffix", mod >= 0 ? sim.family[mod] : 255, (bool)h["desecrated"], (bool)h["crafted"], (bool)h["fractured"]});
+            mine.has.push_back({mod, (int)h["tier"].num(1) - 1, mod >= 0 ? m.q.item.mods.at(mod).side : h["side"].str() == "suffix", mod >= 0 ? sim.family[(size_t)mod] : 255, (bool)h["desecrated"], (bool)h["crafted"], (bool)h["fractured"]});
         }
         sim.given = &mine;
     }
     auto began = std::chrono::steady_clock::now();
-    auto runs = sim.many((int)j["runs"].num(2000), j["seconds"].num(1.5), (uint64_t)j["seed"].num(1));
+    auto runs = sim.many(std::max(1, (int)j["runs"].num(2000)), j["seconds"].num(1.5), (uint64_t)j["seed"].num(1));
     std::vector<double> cost;
     double sum = 0, squares = 0, clicked = 0;
     for (auto& r : runs) { cost.push_back(r.currency); sum += r.currency; squares += r.currency * r.currency; clicked += r.clicks; }
@@ -346,7 +435,7 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
     // Weights nobody has measured make the odds a guess.
     Out guessed('['), borrowed('[');
     double unknown[2] = {}, weight[2] = {};
-    for (auto& mod : m.q.item.mods) for (auto& t : mod.tiers) if (!mod.desecrated && !mod.only && t.level <= m.q.level) { weight[mod.side] += t.weight; if (t.source == "unknown") unknown[mod.side] += t.weight; }
+    for (auto& mod : m.q.item.mods) for (auto& t : mod.tiers) if (m.rolls(mod, m.q.runes / ROLLS & 3) && t.level <= m.q.level) { weight[mod.side] += t.weight; if (t.source == "unknown") unknown[mod.side] += t.weight; }
     for (auto& t : m.q.targets) {
         auto& mod = m.q.item.mods[t.mod];
         bool a = false, b = false;
@@ -406,7 +495,7 @@ static Own ownStep(Model& m, const State* s, const Json& item, std::vector<std::
         for (auto& k : step.moves) {
             auto why = m.why(*s, k);
             // An essence can also clash with an unwanted modifier, which only the item itself shows
-            if (why.empty() && (k.kind == Kind::Swap || k.kind == Kind::UpgradeEssence)) for (auto& e : m.q.item.essences) if (e.name == k.materials[0].first) for (auto& h : item["mods"].list)
+            if (why.empty() && (k.kind == Kind::Swap || k.kind == Kind::UpgradeEssence)) for (auto& e : m.q.item.essences) if (e.name == k.materials[0].first && !e.either) for (auto& h : item["mods"].list)
                 if (int mod = (int)h["mod"].num(-1); mod >= 0 && m.q.item.mods.at(mod).side == m.q.item.mods[e.mod].side && m.q.item.mods[mod].family == m.q.item.mods[e.mod].family) why = "The item already has a modifier of the kind this gives";
             State x = *s;
             if (why.empty() && step.whittle) {
@@ -428,12 +517,13 @@ static Own ownStep(Model& m, const State* s, const Json& item, std::vector<std::
                         rest += (rest.empty() ? "" : ",") + one.done();
                     }
                     x = readState(Json::parse("{\"rare\":true,\"mods\":[" + rest + "]}"), m);
-                    x.runes = uint8_t((s->runes & ~MORE_QUALITY) | (x.runes & MORE_QUALITY));
+                    int from = MORE_QUALITY | m.q.grown;
+                    x.runes = uint8_t((s->runes & ~from) | (x.runes & from));
                 }
             }
             if (!why.empty()) { if (own.why.empty() || own.why == "There's no modifier to remove") own.why = why; continue; }
             Dist out;
-            if (step.whittle) m.add(x, m.pools[k.pool], -1, 1, out);
+            if (step.whittle) m.add(x, m.with(k.pool, x), -1, 1, out);
             else if (!m.apply(x, k, out, tmp, false)) { if (own.why.empty()) own.why = "Nothing could come of this on that item"; continue; }
             own.can.push_back({k, std::move(out)});
         }

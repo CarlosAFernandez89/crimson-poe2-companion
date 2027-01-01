@@ -42,28 +42,18 @@ NOT_GEAR = re.compile(r"Tablet|Waystone|Skill Gem|Support Gem|Soul Core|Strongbo
 
 # What the planner can't use, and why. The first that fits counts.
 NAMED = [
-    (r"^Vaal Orb$|^Omen of Corruption$", "last", "It corrupts the item, and then nothing can be changed any more. Keep it for a finished item"),
-    (r"^Vaal .*Infuser$", "last", "It can corrupt the item, and then nothing can be changed any more. Keep it for a finished item"),
+    (r"^Omen of Corruption$", "gone", "It doesn't drop any more in this version of the game"),
+    (r"^Omen of (Greater Annulment|Homogenising|Recombination|(Sinistral|Dextral) (Alchemy|Coronation))", "gone", "It doesn't drop any more in this version of the game"),
+    (r"^Vaal .*Infuser$", "last", "It only raises the quality of a finished item, and can corrupt it"),
     (r"^Divine Orb$|^Omen of the Blessed$", "numbers", "It only rolls the numbers again. The modifiers and their tiers stay"),
     (r"^Omen of Sanctification$", "last", "It sanctifies the item, and then nothing can be changed any more. Keep it for a finished item"),
-    (r"Orb of Sacrifice$|^Architect's Orb$|^Vaal Siphoner$|^Vaal Cultivation Orb$", "missing", "It works on corrupted items, which the planner leaves alone"),
-    (r" Flux$", "missing", "It turns one resistance into another, which the planner doesn't follow yet"),
-    (r"Liquid ", "missing", "The planner doesn't have the modifiers that this gives a jewel yet"),
-    (r"^Altered ", "missing", "The planner doesn't know the otherworldly modifiers yet"),
-    (r"^Bloodvial ", "missing", "The planner doesn't know what a Bloodmark turns into yet"),
-    (r"^Sanguar ", "missing", "It upgrades the tier of a modifier, which the planner doesn't follow yet"),
-    (r"^Bloodbound Essence$|^Essence of the Sanguar$|^Essence of Delirium$", "missing", "The planner doesn't have the modifier that this gives yet"),
-    (r"^Hinekora's Lock$", "missing", "It shows a result before you commit to it, which the planner doesn't follow yet"),
-    (r"^Omen of Putrefaction$", "missing", "It replaces everything with unrevealed modifiers and corrupts the item, which the planner doesn't follow yet"),
-    (r"^Omen of (Greater Annulment|Homogenising|Recombination|(Sinistral|Dextral) (Alchemy|Coronation))", "missing", "Nobody sells it, so the planner leaves it out"),
-    (r"^(Betrayal|Breath|Ire|Passion) of Aldur$", "missing", "It turns elemental modifiers into another kind, which the planner doesn't follow yet"),
-    (r"^(Kolr's Hunt|Medved's Tending|Thrud's Might|Uhtred's Sidereus|Vorana's Carnage|Katla's Gloom)$", "missing",
-     "It lets the item roll more modifiers, and the planner doesn't know how often they come up yet"),
+    (r"^Vaal Cultivation Orb$", "none", "It only works on unique items"),
+    (r"^Liquid Verisium$|^Perfect Flux$", "other", "It isn't for an item's modifiers"),
     (r"^Cadigan's Epiphany$|^Masterwork Rune$|^Aldur's Legacy$", "none", "It doesn't change the item's modifiers"),
     (r"^Orb of Chance$|^Omen of Chance$|^Omen of the Ancients$", "none", "It makes a unique item or destroys the item"),
     (r"^Mirror of Kalandra$", "none", "It copies an item. The copy can't be changed"),
     (r"^Orb of Extraction$", "none", "It destroys the item"),
-    (r"^Artificer's Orb$|^Artificer's Shard$", "none", "It only adds a socket"),
+    (r"^Artificer's Orb$|^Artificer's Shard$", "none", "It only adds a socket. The planner counts on as many as the item can have"),
 ]  # fmt: skip
 
 # Lines on items: what the planner does when it reads one.
@@ -73,17 +63,16 @@ LINES = [
     (r"Can be modified while Corrupted", "works", "", "Being corrupted doesn't matter"),
     (r"Can have (# additional Instilled Modifiers|a second Instilled Modifier)", "none", "", "More enchantments, which take no prefix or suffix"),
     (r"(#% to )?Maximum Quality.*", "works", "", "More quality makes Omen of Catalysing Exaltation help more"),
-    (r"Catalysts can be applied to this item", "part", "", "Catalysts work here too. The planner only uses them on rings, amulets and jewels"),
-    (r"Can roll Ring Modifiers", "missing", "This base can also roll ring modifiers, and the planner doesn't know how often they come up yet", "More modifiers can roll"),
-    (r"Can roll \w+ modifiers", "missing", "A rune lets this item roll more modifiers, and the planner doesn't know how often they come up yet", "More modifiers can roll"),
-    (r"(Transforms|When socketed, transforms) all .* modifiers.*", "missing", "A rune on this item turns elemental modifiers into another kind, which the planner doesn't follow yet",
-     "Modifiers turn into another kind"),
+    (r"Catalysts can be applied to this item", "works", "", "Catalysts work here too"),
+    (r"Can roll Ring Modifiers", "works", "", "Grasping Mail. It can roll what rings can"),
+    (r"Can roll \w+ modifiers", "works", "", "A special rune is in it, and more modifiers can roll"),
+    (r"(Transforms|When socketed, transforms) all .* modifiers.*", "works", "", "A rune of Aldur was in it, and turned its elemental modifiers"),
     (r"Bears the Mark of the Abyssal Lord", "missing", "This item carries the Mark of the Abyssal Lord. Use a bone on it first", "The next bone replaces this modifier"),
     (r"Can have up to # Crafted Modifiers", "missing", "This item can have more crafted modifiers than the planner can follow", "An item can have more modifiers from essences and alloys"),
     (r"Gems (can be )?Socketed in .*|Has no Sockets|Has one socket of each colour", "none", "", "Left over from the first game"),
-    (r"Corrupting will always result in change", "none", "", "Only matters to a Vaal Orb"),
-    (r"Has (#|1) Sockets?|# to maximum Sockets", "none", "", "Sockets take no prefix or suffix"),
-    (r"This item gains bonuses from Socketed .*", "none", "", "Only changes what runes give"),
+    (r"Corrupting will always result in change", "works", "", "A Vaal Orb always changes something"),
+    (r"Has (#|1) Sockets?|# to maximum Sockets", "works", "", "How many runes fit"),
+    (r"This item gains bonuses from Socketed .*", "works", "", "This base can have a socket, so it can hold a rune"),
     (r"Destroys all Augment Sockets on the item to create a Jewel Socket", "none", "", "Sockets take no prefix or suffix"),
     (r"Only (Runes|Soul Cores) can be Socketed in this item", "none", "", "Sockets take no prefix or suffix"),
 ]  # fmt: skip
@@ -114,6 +103,8 @@ def type_tags(items: dict, game: dict) -> tuple[dict, dict, dict]:
             page = crafting._PAGES.get(category)
             if page and page not in items:
                 page = "_".join([page, *(short for word, short in ((" armour", "str"), (" evasion", "dex"), (" energy shield", "int")) if word in numbers)])
+            if "Grasping Mail" in name:
+                page = "Grasping_Mail"
             if page in items and named[name]:
                 best = next((base for base in named[name] if "not_for_sale" not in base["tags"]), named[name][0])
                 own[name] = set(best["tags"])
@@ -128,6 +119,8 @@ def type_tags(items: dict, game: dict) -> tuple[dict, dict, dict]:
             same = [set(base["tags"]) for base in game.values() if base["item_class"] == category]
             shared[page] = set.intersection(*same) if same else set()
     shared |= {jewel: {"jewel", "basic_jewel", tag} for jewel, tag in (("Ruby", "strjewel"), ("Emerald", "dexjewel"), ("Sapphire", "intjewel"), ("Diamond", "strdexintjewel"))}
+    shared |= {f"Time-Lost {jewel}": {"jewel", "radius_jewel", tag} for jewel, tag in (("Ruby", "strjewel"), ("Emerald", "dexjewel"), ("Sapphire", "intjewel"), ("Diamond", "strdexintjewel"))}
+    shared["Grasping_Mail"].add("ring_modifiers")  # not a tag of the game's, which tells it only by a line on the item
     shared |= {"Life_Flasks": {"flask", "life_flask"}, "Mana_Flasks": {"flask", "mana_flask"}, "Charms": {"flask", "utility_flask"}}
     return {page: sorted(shared[page] - {"default"}) for page in items}, {name: own[name] for name in own}, {"pages": pages, "implicits": implicits}
 
@@ -142,13 +135,13 @@ def never_rolls(items: dict, pages: dict, own: dict, mods: dict) -> dict:
     out = collections.defaultdict(list)
     for page, names in pages.items():
         for index, mod in enumerate(items[page]["mods"]):
-            if mod.get("desecrated") or mod.get("only"):
+            if crafting.source(mod):
                 continue
             text = mod["tiers"][0][1]
             same = known["suffix" if mod["side"] else "prefix", crafting._words(crafting.series(text))]
             same = [one for one in same if one[0] == NUMBER.findall(text)] or same
             for name in names:
-                if same and not any(next((weight["weight"] for weight in weights if weight["tag"] in own[name]), 0) for _, weights in same):
+                if same and not any(next((weight["weight"] for weight in weights if weight["tag"] in own[name] | ({"ring"} if page == "Grasping_Mail" else set())), 0) for _, weights in same):
                     out[name].append(index)
     return out
 
@@ -165,16 +158,22 @@ def main(file: str) -> None:
             limits = crafting.limits_of(found["implicits"][name])
             # The bases with rules the planner can't follow are caught by their lines
             quality = sum(map(int, re.findall(r"(\d+)% to Maximum Quality", " ".join(found["implicits"][name])))) if page in ("Rings", "Amulets") else 0
-            if limits != [0, 0] or quality or (never[name] and not any("Can roll" in line for line in found["implicits"][name])):
-                bases[name] = {"type": page} | ({"limits": limits} if limits != [0, 0] else {}) | ({"never": never[name]} if never[name] else {}) | ({"quality": quality} if quality else {})
+            words, sockets = " ".join(found["implicits"][name]), items[page]["sockets"]
+            if more := re.search(r"Has (\d+) Sockets?|\+(\d+) to maximum Sockets", words):
+                sockets = int(more[1]) if more[1] else sockets + int(more[2])
+            elif "gains bonuses from Socketed" in words:
+                sockets = max(1, sockets)
+            own_sockets = sockets != items[page]["sockets"]
+            if limits != [0, 0] or quality or own_sockets or (never[name] and not any("Can roll" in line for line in found["implicits"][name])):
+                bases[name] = {"type": page} | ({"limits": limits} if limits != [0, 0] else {}) | ({"never": never[name]} if never[name] else {}) | ({"quality": quality} if quality else {}) | ({"sockets": sockets} if own_sockets else {})
 
     # What the solver can use, and on which item types
     usable = collections.defaultdict(set)
     with crafting.Engine() as engine:
         for page, item in items.items():
             first = next(i for i, mod in enumerate(item["mods"]) if not mod.get("desecrated") and not mod.get("only"))
-            for level in (82, 60):  # Gnawed bones stop at item level 64
-                engine.ask(cmd="solve", item=page, want=[[first, len(item["mods"][first]["tiers"])]], level=level, runs=1, runes=list(crafting.RUNES) if item["cap"] else [])
+            for level in (82, 60, 35):  # Gnawed bones stop at item level 64, and the Sanguar materials at 35
+                engine.ask(cmd="solve", item=page, want=[[first, len(item["mods"][first]["tiers"])]], level=level, runs=1)
                 for step in engine.ask(cmd="steps")["steps"]:
                     for name in step:
                         usable[name].add(page)
@@ -239,7 +238,7 @@ def main(file: str) -> None:
 
 TITLES = {
     "new": "Nobody has looked at these yet", "works": "The planner uses these", "part": "The planner uses these in part", "missing": "The planner can't use these yet, and says so",
-    "last": "For a finished item only", "numbers": "These only change the numbers", "none": "These don't change an item's modifiers",
+    "gone": "Not in the game any more", "last": "For a finished item only", "numbers": "These only change the numbers", "none": "These don't change an item's modifiers",
     "other": "Not for items at all",
 }  # fmt: skip
 
@@ -249,10 +248,10 @@ def write_page(rules: dict, items: dict) -> None:
             "| Line | What it means | Planner |", "|---|---|---|"]  # fmt: skip
     short = {"works": "follows it", "part": "in part", "missing": "can't plan this item yet, and says so", "none": "nothing to do", "new": "not looked at yet"}
     page += [f"| `{row['line'].replace('|', chr(92) + '|')}` | {row['means']} | {short[row['status']]} |" for row in rules["lines"]]
-    page += ["", "## Bases with their own rules", "", "| Base | Prefixes and suffixes | Can never roll |", "|---|---|---|"]
+    page += ["", "## Bases with their own rules", "", "| Base | Prefixes and suffixes | Augment sockets | Can never roll |", "|---|---|---|---|"]
     for name, base in rules["bases"].items():
         limits = base.get("limits")
-        page.append(f"| {name} | {f'{max(0, 3 + limits[0])} and {max(0, 3 + limits[1])}' if limits else '3 and 3'} | {crafting.names(base['type'], base.get('never', []))} |")
+        page.append(f"| {name} | {f'{max(0, 3 + limits[0])} and {max(0, 3 + limits[1])}' if limits else '3 and 3'} | {base.get('sockets', items[base['type']]['sockets'])} | {crafting.names(base['type'], base.get('never', []))} |")
     for status, title in TITLES.items():
         rows = {name: row for name, row in rules["materials"].items() if row["status"] == status}
         if rows:

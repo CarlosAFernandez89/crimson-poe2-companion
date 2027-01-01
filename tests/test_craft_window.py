@@ -89,6 +89,28 @@ class PlayTests(unittest.TestCase):
         self.follow(Craft("Ruby", want=[[12, 1], [13, 1], [14, 1]]))
         self.follow(Craft("Life_Flasks", want=[[0, 1]]), 40)
 
+    def find(self, page: str, **has) -> int:
+        return next(at for at, mod in enumerate(craft_play.mods_of(page)) if all(mod.get(key) == value for key, value in has.items()))
+
+    def test_runes_that_let_modifiers_roll(self):
+        self.follow(Craft("Boots_dex", want=[[self.find("Boots_dex", rune="Uhtred's Sidereus"), 1], [12, 3]]), 60)
+
+    def test_bloodvials_and_upgrades(self):
+        self.follow(Craft("Rings", want=[[self.find("Rings", blood=["Bloodvial of Rithva"]), 1], [9, 3]]), 60)
+        self.follow(Craft("Rings", want=[[9, 4]], level=35), 60)
+
+    def test_turned_modifiers(self):
+        runes = list(crafting.turning_runes("Bows").values())
+        fire = self.find("Bows", element="fire", side=0)
+        self.follow(Craft("Bows", want=[[fire, 5]], runes=runes), 60)
+        self.follow(Craft("Bows", want=[[fire, 8]], finish={"rune": "Breath of Aldur"}), 40)
+        self.follow(Craft("Boots_dex", want=[[self.find("Boots_dex", element="cold", side=1), 4]]), 60)
+
+    def test_corrupted_items(self):
+        self.follow(Craft("Rings", want=[[9, 5]], finish={"enchant": 0}), 60)
+        self.follow(Craft("Rings", want=[[9, 5]], finish={"siphon": True}), 60)
+        self.follow(Craft("Rings", want=[[9, 3], [14, 3]], putrefy=True), 60)
+
 
 class WordsTests(unittest.TestCase):
     def test_numbers(self):
@@ -210,6 +232,48 @@ class WindowTests(unittest.TestCase):
             self.wait(lambda: window.answer is not None)
         self.solved()
         self.assertIn("Finished", self.texts(window.tree.ways))
+
+    def test_sockets_runes_and_a_finish(self):
+        window = self.window
+        window.open(0)
+        window.new_item()
+        page = window.goal_page
+        page.types.setCurrentIndex(page.types.findData("Boots_dex"))
+        mods = craft_play.mods_of("Boots_dex")
+        fast = next(at for at, mod in enumerate(mods) if mod.get("rune") == "Uhtred's Sidereus")
+        self.assertIn("Needs Uhtred's Sidereus in a socket, and you can only wear one", self.texts(page.rows[fast]))
+        page.find.setText("uhtred")
+        self.assertEqual({mods[at].get("rune") for at, row in page.rows.items() if not row.isHidden()}, {"Uhtred's Sidereus"})
+        page.rows[fast].layout().itemAt(0).widget().box.click()
+        page.sockets.set(0)
+        page.plan()
+        self.wait(lambda: "augment socket" in page.says.text())  # the rune has no place to go
+        page.sockets.set(1)
+        page.finish.setCurrentIndex(1)
+        page.plan()
+        self.solved()
+        self.assertTrue(window.play.craft.ending().startswith("Corrupted with"))
+        self.assertIn("The finish", self.texts(window.side))
+        self.assertTrue(any("you can only wear one item with it" in text for text in self.texts(window.side)))
+        window.show_route()
+        self.wait(lambda: window.route is not None)
+        steps = craft_play.read_route("Boots_dex", window.route)
+        kinds = [step.way.move["kind"] for step in steps]
+        self.assertIn("socket", kinds)
+        self.assertIn("vaal", kinds)  # an Architect's Orb can come after it
+        self.assertLess(steps[-1].chance, 0.1)
+        self.assertTrue(steps[-1].way.about)
+
+    def test_every_finish_is_offered_where_it_works(self):
+        self.window.open(0)
+        self.window.new_item()
+        page = self.window.goal_page
+        for item, finishes, turns in (("Rings", True, False), ("Bows", True, True), ("Life_Flasks", False, False)):
+            page.types.setCurrentIndex(page.types.findData(item))
+            self.assertEqual((page.finish.count() > 1, page.turn.count() > 1), (finishes, turns), item)
+            self.assertEqual(page.finish.isHidden(), not finishes)
+        page.types.setCurrentIndex(page.types.findData("Rings"))
+        self.assertTrue(any(crafting.SIPHONER in page.finish.itemText(at) for at in range(page.finish.count())))
 
     def test_the_steps_to_the_end(self):
         self.begin()

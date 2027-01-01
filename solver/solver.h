@@ -51,32 +51,48 @@ struct Solver {
     int rounds = 0;
 
     Solver(const Model& model, int threads_) : m(model), threads(std::max(1, threads_)) {
+        bool quality = std::any_of(m.q.item.essences.begin(), m.q.item.essences.end(), [&](auto& e) { return m.gives(e); });
+        int can = m.q.runes | m.q.grown | (quality ? MORE_QUALITY : 0);
+        for (int r = 0; r < 256; r++) if (!(r & ~can) && std::popcount(unsigned(r & m.q.runes)) <= m.q.sockets) { pack[r] = (uint8_t)unpack.size(); unpack.push_back((uint8_t)r); }
         for (int s : {0, 1}) junk[s] = m.most(s) + 1;
-        runes = std::any_of(m.q.item.essences.begin(), m.q.item.essences.end(), [&](auto& e) { return m.gives(e); }) ? 8 : m.q.runes ? 4 : 1;
+        runes = (uint32_t)unpack.size();
         second = m.q.runes & SECOND_CRAFTED ? m.n + 3 : 1;
+        ends = m.q.corrupt() ? 4 : 1;
+        for (int i = 0; i < m.n; i++) values[i] = m.values(i);
     }
+    // How many keys there are
+    double size() const {
+        double marks = m.n + 3, all = 2. * junk[0] * junk[1] * marks * marks * marks * second * runes * ends;
+        for (int i = 0; i < m.n; i++) all *= values[i];
+        return all;
+    }
+    static constexpr double MOST = 1.6e9;
 
     void check() const { if (stop && *stop) throw Cancelled{}; }
 
     // ------------------------------------------------------------ keys
-    uint32_t junk[2] = {4, 4}, second = 1, runes = 1;  // how many values each can have
+    uint32_t junk[2] = {4, 4}, second = 1, runes = 1, ends = 1, values[MAX_TARGETS] = {};  // how many values each can have
+    uint8_t pack[256] = {};
+    std::vector<uint8_t> unpack;
     uint32_t key(const State& s) const {
         uint32_t marks = m.n + 3, k = s.rare;
-        for (int i = 0; i < m.n; i++) k = k * 3 + s.t[i];
+        for (int i = 0; i < m.n; i++) k = k * values[i] + s.t[i];
         k = (((k * junk[0] + s.junk[0]) * junk[1] + s.junk[1]) * marks + s.fractured) * marks + s.desecrated;
         k = k * marks + s.crafted;
         if (second > 1) k = k * second + s.second;
-        return runes > 1 ? k * runes + s.runes : k;
+        if (ends > 1) k = k * ends + s.end;
+        return runes > 1 ? k * runes + pack[s.runes] : k;
     }
     State state(uint32_t k) const {
         uint32_t marks = m.n + 3;
         State s;
         auto take = [&](uint32_t by) { uint32_t v = k % by; k /= by; return uint8_t(v); };
-        if (runes > 1) s.runes = take(runes);
+        if (runes > 1) s.runes = unpack[take(runes)];
+        if (ends > 1) s.end = take(ends);
         if (second > 1) s.second = take(second);
         s.crafted = take(marks); s.desecrated = take(marks); s.fractured = take(marks);
         s.junk[1] = take(junk[1]); s.junk[0] = take(junk[0]);
-        for (int i = m.n; i--;) s.t[i] = take(3);
+        for (int i = m.n; i--;) s.t[i] = take(values[i]);
         s.rare = uint8_t(k);
         return s;
     }
@@ -90,9 +106,8 @@ struct Solver {
     // ------------------------------------------------------------ every item and move
     void explore() {
         auto begin = std::chrono::steady_clock::now();
-        uint32_t marks = m.n + 3, size = 2 * junk[0] * junk[1] * marks * marks * marks * second * runes;
-        for (int i = 0; i < m.n; i++) size *= 3;
-        std::vector<std::atomic<uint64_t>> bits((size >> 6) + 1);
+        if (size() > MOST) throw std::runtime_error("That's too much to work out at once. Allow fewer runes, or pick fewer modifiers");
+        std::vector<std::atomic<uint64_t>> bits((size_t(size()) >> 6) + 1);
         struct Found { uint32_t key, moves, outs; uint16_t count; };
         struct Mine { std::vector<Found> items; std::vector<uint16_t> what; std::vector<float> ruined; std::vector<uint32_t> ends, to; std::vector<float> chance; std::vector<uint32_t> next; Dist d, tmp; };
         std::vector<Mine> mine(threads);

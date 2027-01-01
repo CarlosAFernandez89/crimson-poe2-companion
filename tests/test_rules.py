@@ -51,15 +51,15 @@ class TheList(unittest.TestCase):
             for page, item in items.items():
                 first = next(at for at, mod in enumerate(item["mods"]) if not mod.get("desecrated") and not mod.get("only"))
                 used = set()
-                for level in (82, 60):
-                    engine.ask(cmd="solve", item=page, want=[[first, len(item["mods"][first]["tiers"])]], level=level, runs=1, runes=list(crafting.RUNES))
+                for level in (82, 60, 35):
+                    engine.ask(cmd="solve", item=page, want=[[first, len(item["mods"][first]["tiers"])]], level=level, runs=1)
                     used |= {name for step in engine.ask(cmd="steps")["steps"] for name in step}
                 self.assertEqual(used, set(crafting.materials_for(page)), page)
 
     def test_it_says_why_a_material_cannot_be_used(self):
         for name, page, why in (
-            ("Preserved Rib", "Rings", "doesn't work on Rings"), ("Vaal Orb", "Rings", "corrupts"), ("Divine Orb", "Rings", "only rolls the numbers"),
-            ("Exlted Orb", "Rings", "no crafting material"), ("Ire of Aldur", "Wands", "doesn't follow yet"), ("Flesh Catalyst", "Belts", "doesn't work on"),
+            ("Preserved Rib", "Rings", "doesn't work on Rings"), ("Omen of Corruption", "Rings", "doesn't drop any more"), ("Divine Orb", "Rings", "only rolls the numbers"),
+            ("Exlted Orb", "Rings", "no crafting material"), ("Ire of Aldur", "Boots_dex", "doesn't work on"), ("Flesh Catalyst", "Belts", "doesn't work on"),
         ):  # fmt: skip
             self.assertIn(why, crafting.why_not([name], page))
         self.assertEqual(crafting.why_not(["Exalted Orb", "Omen of Sinistral Exaltation"], "Rings"), "")
@@ -113,7 +113,7 @@ class Limits(unittest.TestCase):
             self.assertEqual((one["item"]["fractured"], one["item"]["crafted"]), ("prefix", "prefix"))
         fractured = mods[:2] + [{"side": "suffix", "fractured": True}]
         self.assertIn("already has one", crafting.check_step(self.engine, "Rings", ["Essence of the Breach"], rare=True, mods=fractured)["why"])
-        fire = lambda way: sum(one["chance"] for one in way["outcomes"] if 4 in one["item"]["good"])
+        fire = lambda way: sum(one["chance"] for one in way["outcomes"] if 4 in one["item"]["good"])  # noqa: E731
         ready = [{"mod": 9, "tier": 1}, {"mod": 53, "tier": 1, "fractured": True, "crafted": True}]
         after = [way for way in self.engine.ask(cmd="next", ways=200, rare=True, mods=ready)["ways"] if way["move"]["use"][0][0] == "Exalted Orb" and ["Xoph's Catalyst", 40] in way["move"]["use"] and "side" not in way["move"]]
         self.assertEqual(len(after), 1)
@@ -154,7 +154,9 @@ class Limits(unittest.TestCase):
         want = [[at, len(mods[at]["tiers"])] for at in pair]
         with self.assertRaisesRegex(crafting.CraftError, "Astrid's Creativity"):
             self.engine.ask(cmd="solve", item="Rings", want=want)
-        self.solve(item="Rings", want=want, runes=["Astrid's Creativity"])
+        with self.assertRaisesRegex(crafting.CraftError, "Astrid's Creativity"):  # a ring has no socket for it
+            self.engine.ask(cmd="solve", item="Rings", want=want, runes=["Astrid's Creativity"])
+        self.solve(item="Rings", want=want, runes=["Astrid's Creativity"], **crafting.base_rules("Grasping Ring"))
 
     def test_a_base_that_cannot_roll_everything(self):
         rules = crafting.base_rules("Ashen Staff")
@@ -181,14 +183,16 @@ class Reading(unittest.TestCase):
 
     def test_it_says_what_it_cannot_plan(self):
         for name, line, why in (
-            ("Gold Ring", "Can roll Soul modifiers", "more modifiers"),
-            ("Gold Ring", "Bears the Mark of the Abyssal Lord", "Mark of the Abyssal Lord"), ("Time-Lost Ruby", "", "doesn't know how to craft"),
+            ("Gold Ring", "Bears the Mark of the Abyssal Lord", "Mark of the Abyssal Lord"),
         ):  # fmt: skip
             with self.assertRaisesRegex(crafting.CraftError, why):
                 ring(name, line, "+42% to Fire Resistance")
-        mail = RING.format(name="Foe Shell\nGrasping Mail", rarity="Rare", implicit="Can roll Ring Modifiers", mods="+42% to Fire Resistance")
-        with self.assertRaisesRegex(crafting.CraftError, "ring modifiers"):
-            crafting.read_item(mail.replace("Class: Rings", "Class: Body Armours").replace("Item Level", "Armour: 300\nEvasion Rating: 200\n--------\nItem Level"))
+
+    def test_grasping_mail_rolls_ring_modifiers(self):
+        mail = RING.format(name="Foe Shell\nGrasping Mail", rarity="Rare", implicit="Can roll Ring Modifiers", mods="Adds 22 to 34 Cold damage to Attacks")
+        read = crafting.read_item(mail.replace("Class: Rings", "Class: Body Armours").replace("Item Level", "Armour: 300\nEvasion Rating: 200\nEnergy Shield: 90\n--------\nItem Level"))
+        self.assertEqual((read["item"], read["sockets"], read["unread"]), ("Grasping_Mail", 2, []))
+        self.assertIn("mod", read["mods"][0])
 
 
 class YourOwnStep(unittest.TestCase):
@@ -229,7 +233,7 @@ class YourOwnStep(unittest.TestCase):
         self.assertTrue(mine["possible"])
         for one in mine["outcomes"]:
             self.assertTrue(one["item"]["rare"])
-            self.assertEqual(len(one["item"]["good"]) + len(one["item"]["low"]) + sum(one["item"]["junk"]), 4)
+            self.assertEqual(len(one["item"]["good"]) + len(one["item"]["low"]) + len(one["item"].get("like", [])) + sum(one["item"]["junk"]), 4)
         lost = self.step("Orb of Annulment", rare=True, mods=[{"mod": 12, "tier": 1}, {"mod": 5, "tier": 1}, {"mod": 1, "tier": 1, "fractured": True}])
         self.assertEqual(sorted((one["item"]["good"], round(one["chance"], 4)) for one in lost["outcomes"]), [([5, 1], 0.5), ([12, 1], 0.5)])
 

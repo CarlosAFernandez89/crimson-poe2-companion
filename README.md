@@ -79,6 +79,8 @@ and the app works out the cheapest way to get them.
 1. With the mouse over an item in game, Ctrl+T reads it. Or choose **Import item** and paste one you
    copied with Ctrl+Alt+C. **New item** starts from a white base.
 2. Tick the modifiers you want, and the lowest tier that's good enough for each.
+   The ones from special runes, Bloodvials and liquid emotions are in the list too, and say what they need.
+   Set how many augment sockets the item has, and under **Finish with** the corruption you want on it.
 3. The left side shows your item, what you still need, and what you've spent. The right side shows every
    way on: what it costs now, its chance, and what finishing costs on average if you use it. The cheapest
    is marked **Best**. Click a way to see everything that can come of it.

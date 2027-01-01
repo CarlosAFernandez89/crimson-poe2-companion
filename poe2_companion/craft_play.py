@@ -15,8 +15,33 @@ from . import crafting
 SIDES = ("prefix", "suffix")
 MARKS = ("fractured", "desecrated", "crafted")
 BREACH = "Essence of the Breach"
+PUTREFACTION = "Omen of Putrefaction"
 NEW_BASE = "new base"
 MOST_UNDO = 300
+GOOD, LOW, LIKE, NEAR = 1, 2, 3, 4  # a wanted modifier, one too low, another element's that can be turned into it, one tier too low
+VALUES = {GOOD: "good", LOW: "low", LIKE: "like", NEAR: "near"}
+BETTER = {0: 0, LOW: 1, NEAR: 2, LIKE: 3, GOOD: 4}
+
+# What's only an estimate about a step, and what to do with it in the game
+ABOUT = {
+    "vaal": "The odds are a guess from players' counts: nothing, new modifiers, an enchantment or a socket, a quarter each, and every enchantment as likely as the others.",
+    "architect": "Half of them destroy the item. The rest add an enchantment of another kind, and the planner takes each as equally likely, which is a guess.",
+    "sacrifice": "It upgrades the enchantment and removes a modifier. The planner takes each modifier as equally likely.",
+    "siphon": "Wear the item and kill monsters until it's full. It then removes a modifier and raises the numbers of the others. The planner takes each modifier as equally likely.",
+    "putrefy": "The planner counts on six modifiers, with three choices for each. How many you really get isn't published. The item is corrupted after this.",
+    "blood": "You pick the suffix it replaces. Then use the Reforging Bench. The planner takes each of the vial's modifiers as equally likely, which is a guess.",
+    "upgrade": "You pick the modifier. Then use the Reforging Bench, which raises it by one tier and fractures it.",
+    "flux": "If the item has more than one resistance it could turn, chance picks one.",
+    "turn": "It turns all of them at once, and modifiers added later stay as they are. The rune can't come out again.",
+}
+LOCKED = "Hinekora's Lock shows the result first. Only use the orb if it helps. The price counts on a new Lock for each look, because any other change to the item uses it up."
+RUINED = {
+    "vaal": "Ruined: corrupted, with other modifiers",
+    "architect": "Destroyed, or it gets another enchantment and nothing can change it any more",
+    "sacrifice": "Ruined: it takes a modifier you want",
+    "siphon": "Ruined: it takes a modifier you want",
+    "putrefy": "Ruined: corrupted without all the modifiers you want",
+}
 
 
 # ------------------------------------------------------------------ in words
@@ -86,6 +111,9 @@ class Craft:
     runes: list[str] = field(default_factory=list)
     careful: bool = False
     breach: bool = False  # the plan may give up a prefix for more quality
+    putrefy: bool = False  # and may corrupt the item with an Omen of Putrefaction
+    sockets: int | None = None  # None: as many as this kind of item has
+    finish: dict = field(default_factory=dict)  # what comes after the last modifier: "enchant" and "upgraded", "siphon", "rune"
 
     @property
     def info(self) -> dict:
@@ -100,6 +128,24 @@ class Craft:
         rules = crafting.base_rules(name)
         self.base, self.limits = name, list(rules["limits"])
         self.never, self.more_quality = list(rules["never"]), rules["more_quality"]
+        self.sockets = rules.get("sockets")
+
+    @property
+    def holes(self) -> int:
+        """How many augment sockets it can have."""
+        return self.info["sockets"] if self.sockets is None else self.sockets
+
+    def ending(self) -> str:
+        """What comes after the last modifier, in words. Empty for nothing."""
+        parts = []
+        if rune := self.finish.get("rune"):
+            parts.append(f"{rune} turns its damage into {next(element for element, name in crafting.turning_runes(self.page).items() if name == rune)}")
+        if (at := self.finish.get("enchant")) is not None:
+            one = self.info["enchants"][at]
+            parts.append("Corrupted with " + line(one["upgraded"] if self.finish.get("upgraded") else one["text"]))
+        if self.finish.get("siphon"):
+            parts.append(f"{crafting.SIPHONER}: one modifier less, and higher numbers on the others")
+        return ". ".join(parts)
 
     def room(self, side: int, rare: bool = True) -> int:
         """How many prefixes or suffixes fit."""
@@ -110,7 +156,8 @@ class Craft:
         return {
             "cmd": "solve", "item": self.page, "want": self.want, "level": self.level, "base": self.cost,
             "limits": self.limits, "never": self.never, "more_quality": self.more_quality, "runes": self.runes,
-            "careful": self.careful, "allow": [BREACH] if self.breach else [], "prices": prices, "seconds": 1,
+            "careful": self.careful, "allow": [BREACH] * self.breach + [PUTREFACTION] * self.putrefy,
+            "sockets": self.holes, "finish": self.finish, "prices": prices, "seconds": 1,
         }  # fmt: skip
 
 
@@ -141,6 +188,7 @@ class Way:
     left: float  # to finish, clicks included. This decides which is best
     spend: float  # the same in currency alone
     chance: float = 0  # to add a wanted modifier
+    ends: float = 0  # to get the finish, or the enchantment before it
     loses: float = 0
     ruined: float = 0
     takes: float = 0  # a prefix or suffix, for good
@@ -158,6 +206,14 @@ class Way:
     def names(self) -> list[str]:
         return [name for name, _ in self.move["use"]]
 
+    @property
+    def about(self) -> list[str]:
+        """What the player should know of a step that isn't an ordinary one."""
+        out = [ABOUT[self.move["kind"]]] if self.move["kind"] in ABOUT else []
+        if any(name.startswith("Altered ") for name in self.names):
+            out.append("The planner takes an otherworldly modifier as likely as any other desecrated one, which is a guess.")
+        return out + [LOCKED] * bool(self.move.get("lock"))
+
 
 EMPTY = {"rare": False, "good": [], "low": [], "junk": [0, 0]}
 
@@ -173,30 +229,37 @@ def difference(page: str, before: dict | None, after: dict) -> tuple[str, bool, 
     parts, up, down = [], 0, 0
     junk = [now - was for now, was in zip(after["junk"], old["junk"])]
     quality = after.get("more_quality") and not old.get("more_quality")
+    place = after.get("grown") if not old.get("grown") else None
     if quality:
         parts.append("+20% to Maximum Quality, fractured")
         junk[0] -= 1
+    elif place:
+        parts.append(f"+1 {place} allowed, fractured")
+        junk[place == "prefix"] -= 1  # it takes a place on the other side
     new_mark = {name for name in ("desecrated", "crafted", "second")
                 if name in after and after[name] != old.get(name)}  # fmt: skip
     fresh_desecrated = after.get("desecrated") if "desecrated" in new_mark else None
     # An unwanted modifier that had a mark tells which one went
     gone = [next((name for name in ("desecrated", "crafted") if old.get(name) == side and name not in after), "") for side in SIDES]
-    for mod in dict.fromkeys([*old["good"], *old["low"], *after["good"], *after["low"]]):
-        was = 1 if mod in old["good"] else 2 if mod in old["low"] else 0
-        now = 1 if mod in after["good"] else 2 if mod in after["low"] else 0
+    worth = lambda item, mod: next((value for value, name in VALUES.items() if mod in item.get(name, [])), 0)  # noqa: E731
+    for mod in dict.fromkeys(mod for item in (old, after) for name in VALUES.values() for mod in item.get(name, [])):
+        was, now = worth(old, mod), worth(after, mod)
         if was == now:
             continue
         name = short(page, mod)
-        if now == 1:
+        if now == GOOD:
             parts.append(f"+ {name}")
             up += 1
-        elif was == 1:
+        elif was == GOOD:
             parts.append(f"loses {name}")
             down += 1
-        elif now == 2:
+        if now in (LIKE, NEAR):
+            parts.append(f"+ one that can turn into {name}" if now == LIKE else f"+ {name}, one tier too low")
+            up += was != GOOD and BETTER[now] > BETTER[was]
+        elif was != GOOD and now == LOW:
             parts.append(f"+ {name}, but too low")
-        else:
-            parts.append(f"removes the low {name}")
+        elif was not in (GOOD, 0) and not now:
+            parts.append(f"removes the {'low' if was != LIKE else 'one that could turn into'} {name}")
     for side in (0, 1):
         if junk[side] > 0:
             what = many(junk[side], side)
@@ -207,15 +270,21 @@ def difference(page: str, before: dict | None, after: dict) -> tuple[str, bool, 
             parts.append(f"removes the {gone[side]} {SIDES[side]}")
         elif junk[side] < 0:
             parts.append("removes " + ("an " if junk[side] == -1 else "") + many(-junk[side], side))
-    if "fractured" in after and "fractured" not in old and not quality:
+    if "fractured" in after and "fractured" not in old and not quality and not place:
         mark = after["fractured"]
         parts.append("fractures " + (f"an unwanted {mark}" if isinstance(mark, str) else short(page, mark)))
+    if (end := after.get("end")) and end != old.get("end"):
+        parts.append({"corrupted": "corrupted, and keeps its modifiers", "enchanted": "corrupted, with the enchantment you want",
+                      "finished": "gets its finish"}[end])
+        up, down = up + (end != "corrupted"), down + (end == "corrupted")
     for name in ("desecrated", "crafted"):
         if old.get(name) in after["good"] and name not in after:
             parts.append(f"{short(page, old[name])} rolls again")
     if not parts and before is not None:
         if fresh_desecrated in SIDES:
             parts.append(f"swaps an unwanted {fresh_desecrated} for a desecrated one")
+        elif after.get("turned") and not old.get("turned"):
+            parts.append("its damage is turned")
         elif after.get("runes", []) != old.get("runes", []):
             parts.append("the rune is in")
     if before is not None and after["rare"] and not old["rare"]:
@@ -229,6 +298,8 @@ def read_way(page: str, before: dict | None, way: dict, key: str) -> Way:
     out = Way(key, way["move"], way["left"], way["spend"], ruined=way["ruined"], outcomes=way["outcomes"],
               loses=way.get("loses", 0), takes=way.get("takes", 0), takes_side=way.get("takes_side", ""))  # fmt: skip
     out.chance = sum(one["chance"] for one in way["outcomes"] if len(one["item"]["good"]) > have)
+    was = (before or {}).get("end")
+    out.ends = sum(one["chance"] for one in way["outcomes"] if one["item"].get("end") in ("enchanted", "finished") and one["item"]["end"] != was)
     if "bone" in way["move"]["kind"] and before and "desecrated" not in before:
         sides = [0.0, 0.0]
         for one in way["outcomes"]:
@@ -245,11 +316,14 @@ def results(page: str, before: dict | None, way: Way, doing: str = "use") -> lis
     out = []
     for one in way.outcomes:
         text, up, down = difference(page, before, one["item"])
+        if way.move["kind"] == "blood":
+            # It's fractured and replaces a suffix each time, so that says nothing
+            text = text.split(",")[0] if up else "another of the vial's modifiers, which can't be removed"
         then = one["do"]
         down = down or then == "start_over" and not up and before is not None and doing != "start_over"
         out.append(Result(one["chance"], text, one["item"], up, down, then, " + ".join(one.get("then", [])), one["spend"], one["left"]))
     if way.ruined > 0.0005:
-        out.append(Result(way.ruined, "Ruined: a modifier you can't remove is in the way", None, down=True))
+        out.append(Result(way.ruined, RUINED.get(way.move["kind"], "Ruined: a modifier you can't remove is in the way"), None, down=True))
     total = sum(one.chance for one in out) or 1
     for one in out:
         one.chance /= total
@@ -382,28 +456,42 @@ class Play:
 
     # ---- the item
 
-    def target(self, mod: int | None) -> int | None:
-        """Which wanted modifier's place one takes: itself, or one of its kind."""
+    def value(self, mod: int | None, tier: int | None = None) -> tuple[int | None, int]:
+        """Which wanted modifier's place one can take, and how good it is there."""
         if mod is None:
-            return None
+            return None, 0
         mods = mods_of(self.craft.page)
-        for place, (wanted, _tier) in enumerate(self.craft.want):
-            if wanted == mod:
-                return place
         mine = mods[mod]
-        if not mine.get("desecrated"):
-            for place, (wanted, _tier) in enumerate(self.craft.want):
-                if mods[wanted]["family"] == mine["family"] and mods[wanted]["side"] == mine["side"]:
-                    return place
-        return None
+        for place, (wanted, least) in enumerate(self.craft.want):
+            if wanted == mod:
+                near = (tier or 1) == least + 1 and self.craft.level <= 35 and not mine.get("only") and not mine.get("desecrated")
+                return place, GOOD if (tier or 1) <= least else NEAR if near else LOW
+        if mine.get("desecrated"):
+            return None, 0
+        turning = [crafting.load()["turns"]["damage"].get(mods[wanted].get("element")) in self.craft.runes or mods[wanted].get("made")
+                   for wanted, _least in self.craft.want]  # fmt: skip
+        for place, (wanted, least) in enumerate(self.craft.want):
+            goal = mods[wanted]
+            if (goal.get("kin") and goal["kin"] == mine.get("kin") and goal["side"] == mine["side"] and mine["element"] != "chaos"
+                    and (goal["kin"].endswith("resistance") or turning[place]) and mine["steps"][(tier or 1) - 1] >= goal["steps"][least - 1]):  # fmt: skip
+                return place, LIKE
+        for place, (wanted, _least) in enumerate(self.craft.want):
+            if mods[wanted]["family"] == mine["family"] and mods[wanted]["side"] == mine["side"]:
+                return place, LOW
+        return None, 0
+
+    def places(self) -> dict[int, Entry]:
+        """The best modifier on the item for each wanted one, and only that one counts."""
+        out: dict[int, Entry] = {}
+        for one in self.entries:
+            place, value = self.value(one.mod, one.tier)
+            if place is not None and (place not in out or BETTER[value] > BETTER[self.grade(out[place])]):
+                out[place] = one
+        return out
 
     def grade(self, entry: Entry) -> int:
-        """1 for a wanted modifier, 2 for one that's too low, 0 for any other."""
-        place = self.target(entry.mod)
-        if place is None:
-            return 0
-        mod, tier = self.craft.want[place]
-        return 1 if entry.mod == mod and (entry.tier or 1) <= tier else 2
+        """GOOD, LOW, LIKE or NEAR, and 0 for a modifier that isn't wanted."""
+        return self.value(entry.mod, entry.tier)[1]
 
     def here(self) -> dict:
         """What the solver needs to know of the item."""
@@ -413,7 +501,7 @@ class Play:
         for one in self.entries:
             mods.append({"side": SIDES[one.side]} | ({} if one.mod is None else {"mod": one.mod, "tier": one.tier or 1})
                         | {mark: True for mark in MARKS if getattr(one, mark)})  # fmt: skip
-        about = {"mods": mods, "rare": self.have["rare"], "runes": self.have.get("runes", [])}
+        about = {"mods": mods, "rare": self.have["rare"], "runes": self.have.get("runes", [])} | {name: self.have[name] for name in ("end", "turned") if self.have.get(name)}
         return about if self.have.get("new") else about | {"have": self.have}
 
     def load(self, read: dict) -> None:
@@ -429,6 +517,8 @@ class Play:
         ), key=lambda one: one.side)  # fmt: skip
         # The solver puts it in its own words in the next answer
         self.have = EMPTY | {"rare": read["rarity"] == "Rare", "runes": read["runes"], "new": True}
+        if end := crafting.ending(read, self.craft.finish):
+            self.have["end"] = end
 
     def start_over(self) -> None:
         self.have, self.entries, self.name = None, [], ""
@@ -452,9 +542,20 @@ class Play:
 
     # ---- an item that fits the solver's words
 
-    def _wanted(self, place: int, good: bool, invent: bool, floor: int) -> Entry:
+    def _wanted(self, place: int, value: int, invent: bool, floor: int) -> Entry:
         mod, tier = self.craft.want[place]
         mods = mods_of(self.craft.page)
+        good = value == GOOD
+        if value == LIKE:
+            least = mods[mod]["steps"][tier - 1]
+            can = [(index, [at for at, step in enumerate(one["steps"], 1) if step >= least]) for index, one in enumerate(mods)
+                   if self.value(index, 1) == (place, LIKE) and not any(one.get(name) for name in ("desecrated", "only", "rune"))]  # fmt: skip
+            mod, tiers_ = random.choice(can)
+            if invent:
+                return self._roll(mod, tiers_[0], tiers_[-1], floor)
+            return Entry(mods[mod]["side"], mods[mod]["tiers"][tiers_[-1] - 1][1], mod, tiers_[-1], about=True, fresh=True)
+        if value == NEAR:
+            return self._roll(mod, tier + 1, tier + 1, 0)
         tiers = mods[mod]["tiers"]
         if not good and tier >= len(tiers):  # its lowest tier is fine, so it's another one of its kind
             others = [index for index, one in enumerate(mods) if index != mod and not one.get("desecrated")
@@ -487,7 +588,8 @@ class Play:
                  for mod in [*(one.mod for one in entries if one.mod is not None), *(mod for mod, _ in self.craft.want)]}  # fmt: skip
         can = [index for index, one in enumerate(mods) if one["side"] == side and not one.get("only")
                and index not in self.craft.never and (side, one["family"]) not in taken
-               and one["tiers"][-1][0] <= self.craft.level]  # fmt: skip
+               and one["tiers"][-1][0] <= self.craft.level and self.value(index, 1)[0] is None and not one.get("other")
+               and ("rune" not in one or one["rune"] in (self.have or EMPTY).get("runes", []))]  # fmt: skip
         special = [index for index in can if mods[index].get("desecrated")]
         plain = [index for index in can if not mods[index].get("desecrated")]
         can = special if desecrated and special and random.random() < 0.5 else plain
@@ -515,18 +617,28 @@ class Play:
         if "Omen of Whittling" in names and (low := self.lowest(way.move.get("side"))):
             entries.pop(self.entries.index(low))
             moved = True
-        for place, (mod, _tier) in enumerate(self.craft.want):
-            value = 1 if mod in after["good"] else 2 if mod in after["low"] else 0
-            mine = next((one for one in entries if self.target(one.mod) == place), None)
-            if mine and self.grade(mine) != value:
-                entries.remove(mine)
-                mine, moved = None, True
-            if value and not mine:
-                entries.append(self._wanted(place, value == 1, invent, 0 if kind in ("essence", "swap") else floor))
-                moved = True
+        if kind == "putrefy":
+            entries = []
+        self.entries = entries
+        if kind in ("turn", "flux", "upgrade"):
+            self._turned(after, way)
 
         def junk(side: int) -> list[Entry]:
-            return [one for one in entries if one.side == side and self.target(one.mod) is None]
+            counted = [id(one) for one in self.places().values()]
+            return [one for one in entries if one.side == side and id(one) not in counted]
+
+        for place, (mod, _tier) in enumerate(self.craft.want):
+            value = next((value for value, name in VALUES.items() if mod in after.get(name, [])), 0)
+            # A better one leaves what was there behind as an unwanted one, if there's one more of those now
+            while (mine := self.places().get(place)) and (now := self.grade(mine)) != value:
+                side = mine.side
+                if BETTER[value] > BETTER[now] and len(junk(side)) < after["junk"][side]:
+                    break
+                entries.remove(mine)
+                moved = True
+            if value and not (mine and self.grade(mine) == value):
+                entries.append(self._wanted(place, value, invent, 0 if kind in ("essence", "swap", "putrefy") else floor))
+                moved = True
 
         was = [len(junk(0)), len(junk(1))]
 
@@ -540,9 +652,10 @@ class Play:
             # Which one went is for the game to say. An unknown one makes the best guess
             entries.remove(next((one for one in loose if one.mod is None), None) or random.choice(loose))
 
-        gift = next((one for one in self.craft.info["essences"] if one["name"] == way.names[0]), None) if kind in ("essence", "swap") else None
+        mods = mods_of(self.craft.page)
+        gifts = [one for one in self.craft.info["essences"] if one["name"] == way.names[0]] if kind in ("essence", "swap") else []
         for side in (0, 1):
-            swaps = not moved and kind in ("chaos", "bone_replace", "abyss_bone", "forge", "swap")
+            swaps = not moved and kind in ("chaos", "bone_replace", "abyss_bone", "forge", "swap", "blood")
             other = was[1 - side] == after["junk"][1 - side]
             if swaps and was[side] and was[side] == after["junk"][side] and not any(one.fresh for one in entries):
                 if SIDES[side] == way.move["side"] if "side" in way.move else other:
@@ -550,9 +663,12 @@ class Play:
             while len(junk(side)) > after["junk"][side]:
                 drop(side)
             while len(junk(side)) < after["junk"][side]:
-                given = gift and mods_of(self.craft.page)[gift["mod"]]["side"] == side
-                if given and not any(one.mod == gift["mod"] for one in entries):
+                gift = next((one for one in gifts if mods[one["mod"]]["side"] == side and not any(has.mod == one["mod"] for has in entries)), None)
+                vial = [index for index, one in enumerate(mods) if way.names[0] in one.get("blood", ()) and self.value(index)[0] is None]
+                if gift:
                     entries.append(self._roll(gift["mod"], gift["tier"] + 1, gift["tier"] + 1, 0))
+                elif vial and side:
+                    entries.append(self._roll(random.choice(vial), 1, 1, 0) if invent else Entry(side, f"Another one from {way.names[0]}", fresh=True))
                 elif invent:
                     entries.append(self._unwanted(side, entries, floor, "bone" in kind))
                 else:
@@ -560,9 +676,35 @@ class Play:
         self._mark(entries, after)
         return sorted(entries, key=lambda one: one.side)
 
+    def _turned(self, after: dict, way: Way) -> None:
+        """Modifiers that became the same one of another element, or of a better tier."""
+        mods, kind = mods_of(self.craft.page), way.move["kind"]
+        if kind == "upgrade":
+            one = next((one for one in self.entries if one.mod == way.move["gives"] and self.grade(one) == NEAR), None)
+            if one:
+                one.tier, one.text, one.fresh = one.tier - 1, mods[one.mod]["tiers"][one.tier - 2][1], True
+            return
+        if self.craft.finish.get("rune") and kind == "turn":
+            return  # the wanted ones go by the names they had
+        element = next(element for turns in crafting.load()["turns"].values() for element, name in turns.items() if name == way.names[0])
+        can = [one for one in self.entries if one.mod is not None and mods[one.mod].get("kin") and mods[one.mod]["element"] not in ("chaos", element)
+               and mods[one.mod]["kin"].endswith("resistance") == (kind == "flux")]  # fmt: skip
+        if kind == "flux":
+            can = [one for one in can if not one.fractured and self.grade(one) == LIKE][:1] if way.move["gives"] in after["good"] else []
+        for one in can:
+            was = mods[one.mod]
+            to = next((index for index, mod in enumerate(mods) if (mod.get("kin"), mod.get("element"), mod["side"]) == (was["kin"], element, was["side"])
+                       and not mod.get("rune") and not mod.get("desecrated")), None)  # fmt: skip
+            if to is not None:
+                step = was["steps"][(one.tier or 1) - 1]
+                one.mod, one.fresh = to, True
+                one.tier = next((at for at, mine in enumerate(mods[to]["steps"], 1) if mine <= step), len(mods[to]["steps"]))
+                one.text = mods[to]["tiers"][one.tier - 1][1]
+
     def _mark(self, entries: list[Entry], after: dict) -> None:
         """Which ones are fractured, desecrated and crafted."""
-        family = lambda one: one.mod is not None and mods_of(self.craft.page)[one.mod]["family"]  # noqa: E731
+        mods, places = mods_of(self.craft.page), self.places()
+        counted = [id(one) for one in places.values()]
         for name, marks in (("fractured", [after.get("fractured")]), ("desecrated", [after.get("desecrated")]),
                             ("crafted", [after.get("crafted"), after.get("second")])):  # fmt: skip
             chosen: list[Entry] = []
@@ -570,13 +712,13 @@ class Play:
                 if mark is None:
                     continue
                 if isinstance(mark, str):
-                    can = [one for one in entries if SIDES[one.side] == mark and self.target(one.mod) is None]
+                    can = [one for one in entries if SIDES[one.side] == mark and id(one) not in counted]
                 else:
-                    can = [one for one in entries if self.target(one.mod) == self.target(mark)]
+                    can = [places[place] for place, (mod, _tier) in enumerate(self.craft.want) if mod == mark and place in places]
                 can = [one for one in can if one not in chosen]
                 if not can:
                     continue
-                quality = after.get("more_quality") and next((one for one in can if family(one) == "LocalMaximumQuality"), None)
+                quality = (after.get("more_quality") or after.get("grown")) and next((one for one in can if one.mod is not None and crafting.grants(mods[one.mod])), None)
                 chosen.append(
                     (name == "fractured" and quality) or next((one for one in can if getattr(one, name)), None)
                     or (name != "fractured" and next((one for one in can if one.fresh), None)) or random.choice(can)

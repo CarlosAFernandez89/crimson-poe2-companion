@@ -35,6 +35,8 @@ MARTIAL = ["Bows", "Claws", "Crossbows", "Daggers", "Flails", "One_Hand_Axes", "
            "Spears", "Talismans", "Traps", "Two_Hand_Axes", "Two_Hand_Maces", "Two_Hand_Swords"]  # fmt: skip
 SIMILAR = {"Crest_Shields": ["Bucklers"], "Targes": ["Bucklers"], "Tower_Shields": ["Bucklers"], "Wands": ["Staves"], "Staves": ["Wands"]} \
     | dict.fromkeys(MARTIAL, MARTIAL)
+# Item types without a page of their own there, and the pages their modifiers are on. Time-Lost jewels have neither
+COPIES = {"Grasping_Mail": ["Body_Armours_str_dex_int", "Rings"]}
 
 
 # ---------------------------------------------------------------- reading poe2db
@@ -163,6 +165,17 @@ def apply(data: dict, page: str, old: dict, new: dict) -> list[str]:
     return notes
 
 
+def copied(copy: str, pages: dict) -> dict:
+    """What a type without a page has, from the pages of others. Each modifier comes from the first page that has it."""
+    out, have = {}, set()
+    for page in COPIES[copy]:
+        mine = {key: kept for key, mods in pages[page].items() if (kept := [[*entry[:2], *([entry[2]] if len(entry) > 2 else [[]])] for entry in mods if (key[0], series(entry[1])) not in have])}
+        have |= {(key[0], series(entry[1])) for key, mods in mine.items() for entry in mods}
+        for key, mods in mine.items():
+            out[key] = out.get(key, []) + mods
+    return out
+
+
 def drop_empty(item: dict) -> None:
     """Take out modifiers without tiers, and keep the essences pointing at the right ones."""
     kept = [index for index, mod in enumerate(item["mods"]) if mod["tiers"]]
@@ -225,7 +238,7 @@ def main() -> int:
     data = json.loads(DATA.read_text("utf-8"))
     seen = json.loads(SEEN.read_text("utf-8"))
     before, live, failed = lenders(data), {}, []
-    for page in data["items"]:
+    for page in seen:
         try:
             live[page] = read_page((options.folder / f"{page}.html").read_text("utf-8") if options.folder else download(page))
         except (OSError, ValueError, KeyError) as error:
@@ -236,6 +249,10 @@ def main() -> int:
         print("Nothing was changed, because these pages couldn't be read:", *failed, sep="\n  ")
         return 1
     notes = [f"{data['items'][page]['name']}, {note}" for page, mods in live.items() for note in apply(data, page, seen[page], mods)]
+    for copy in COPIES:
+        old, new = copied(copy, seen), copied(copy, live)
+        changed = {key for key in old.keys() | new.keys() if [entry[:2] for entry in old.get(key, [])] != [entry[:2] for entry in new.get(key, [])]}
+        notes += [f"{data['items'][copy]['name']}, {note}" for note in apply(data, copy, *({key: mods[key] for key in changed & mods.keys()} for mods in (old, new)))]
     if notes:
         notes += fill_gaps(data, before)
     print(f"{len(notes)} changes." if notes else "Our weights are up to date.", *notes, sep="\n  ")

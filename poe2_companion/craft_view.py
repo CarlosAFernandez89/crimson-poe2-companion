@@ -32,6 +32,9 @@ from . import crafting
 from .craft_engine import CraftEngine
 from .craft_play import (
     BREACH,
+    GOOD as WANTED,
+    LIKE,
+    PUTREFACTION,
     SIDES,
     Craft,
     Entry,
@@ -66,6 +69,8 @@ NEW, OWN = "new", "own"  # the ways that don't come from the solver's list
 ON_ITS_OWN = {
     "Catalyst": "A catalyst alone adds no modifier. Use it with an Exalted Orb and Omen of Catalysing Exaltation.",
     "Omen": "An omen does nothing alone. Pick what it changes first.",
+    "Soul Core": "This Soul Core only changes what a Vaal Orb does. Use them together.",
+    "Hinekora's Lock": "The Lock shows what the next currency would do. Pick that one first.",
 }
 
 STYLE = """
@@ -156,7 +161,8 @@ def grow_to(layout: QVBoxLayout, width: int) -> int:
 # ---------------------------------------------------------------- pictures
 
 HUES = (("Omen", 350), ("Transmut", 205), ("Augment", 185), ("Alchemy", 45), ("Regal", 38), ("Exalt", 50), ("Annul", 265),
-        ("Chaos", 28), ("Fractur", 300), ("Essence", 150), ("Alloy", 20), ("Hide", 12))  # fmt: skip
+        ("Chaos", 28), ("Fractur", 300), ("Essence", 150), ("Alloy", 20), ("Hide", 12), ("Vaal", 0), ("Architect", 0), ("Blood", 355), ("Blazing", 15),
+        ("Chilling", 200), ("Crackling", 55), ("Void", 285), ("Liquid", 170), ("Aldur", 30), ("Sanguar", 345), ("Lock", 240))  # fmt: skip
 
 
 class Pictures:
@@ -219,6 +225,10 @@ class Orbs(QWidget):
 # ------------------------------------------------------------------- cards
 
 
+# What a rune is for, on its card
+OPENS = {crafting.RUNES[0]: "Allows a fourth suffix", crafting.RUNES[1]: "Allows a second crafted modifier"}
+
+
 class Choice(QFrame):
     """A card that can be clicked anywhere."""
 
@@ -232,7 +242,7 @@ class Choice(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(name)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.share, self.color = 0.0, PLAIN  # a bar along the bottom
 
     def finish(self) -> Choice:
@@ -773,17 +783,31 @@ class CraftWindow(GamePanel):
         row.addWidget(button("Change", self.change_goal, "small"))
         column.addSpacing(px(6))
         column.addLayout(row)
-        grades = {play.target(one.mod): play.grade(one) for one in play.entries if play.target(one.mod) is not None}
+        grades = {place: play.grade(one) for place, one in play.places().items()}
         mods = mods_of(craft.page)
         for place, (mod, tier) in enumerate(craft.want):
             grade = grades.get(place, 0)
             row = _row(6)
-            sign = label({0: "\u25cb", 1: "\u2713", 2: "\u2193"}[grade], {0: "muted", 1: "good", 2: "warning"}[grade], wrap=False)
+            sign = label("\u25cb" if not grade else "\u2713" if grade == WANTED else "\u21bb" if grade == LIKE else "\u2193", "muted" if not grade else "good" if grade == WANTED else "warning", wrap=False)
+            if grade == LIKE:
+                sign.setToolTip("Your item has one of another element, which can be turned into this")
             sign.setFixedWidth(px(18))
             row.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
             words = _column(box := plain(), 0)
             words.addWidget(label(line(mods[mod]["tiers"][tier - 1][1]), "good" if grade == 1 else ""))
             words.addWidget(label((f"Tier {tier} or better" if tier > 1 else "Tier 1") + f", {SIDES[mods[mod]['side']]}", "small"))
+            row.addWidget(box, 1)
+            column.addLayout(row)
+        if ending := craft.ending():
+            have = play.have or {}
+            done = (have.get("end") == "finished" or not ("enchant" in craft.finish or craft.finish.get("siphon"))) and (bool(have.get("turned")) or "rune" not in craft.finish)
+            row = _row(6)
+            sign = label("\u2713" if done else "\u25cb", "good" if done else "muted", wrap=False)
+            sign.setFixedWidth(px(18))
+            row.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
+            words = _column(box := plain(), 0)
+            words.addWidget(label(ending, "good" if done else ""))
+            words.addWidget(label("The finish", "small"))
             row.addWidget(box, 1)
             column.addLayout(row)
         column.addSpacing(px(6))
@@ -824,6 +848,10 @@ class CraftWindow(GamePanel):
                 if self.plan[key]:
                     out.append((text + crafting.names(craft.page, self.plan[key]), "warning" if key == "guessed" else "small"))
         data = crafting.load()
+        used = {name for name, _uses, _ex in self.plan["materials"]} if self.plan else set()
+        for name in crafting.WORN_ONCE:
+            if name in used:
+                out.append((f"{name} takes an augment socket for good, and you can only wear one item with it.", "small"))
         if self.prices_from:
             out.append((f"Prices from the exchange at {clock(self.prices_from)}.", "small"))
         else:
@@ -857,17 +885,23 @@ class CraftWindow(GamePanel):
             mine = [one for one in play.entries if one.side == side]
             for one in mine:
                 column.addWidget(self._modifier(one))
-            left = craft.room(side, rare) - len(mine)
+            left = craft.room(side, rare) + (play.have.get("grown") == SIDES[side]) - len(mine)
             if left > 0:
                 text = craft_label(f"{left} open {SIDES[side]}{'es' if left > 1 else ''}", "open")
                 text.setContentsMargins(px(66), px(2), px(8), px(2))
                 column.addWidget(text)
         if runes := play.have.get("runes"):
             column.addWidget(label("Rune: " + ", ".join(runes), "small"))
+        if play.have.get("turned") and not any("Aldur" in rune for rune in runes or ()):
+            column.addWidget(label("A rune of Aldur has turned its modifiers", "small"))
+        if play.have.get("end"):
+            bad = craft_label("Corrupted", "bad")
+            bad.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            column.addWidget(bad)
         return card
 
     def _modifier(self, one: Entry) -> QWidget:
-        good = self.play.grade(one) == 1
+        good = self.play.grade(one) == WANTED
         box = plain()
         if one.fresh:
             box.setObjectName("new")
@@ -929,9 +963,15 @@ class CraftWindow(GamePanel):
             facts.append(label(f"{self.money(way.now)} now", "small"))
             if way.chance > 0:
                 text = "Always adds one you want" if way.chance >= 0.995 else f"{odds(way.chance)} to add one you want"
+            elif way.ends:
+                text = f"{odds(way.ends)} to get the finish you want"
+            elif way.move["kind"] in ("vaal", "architect"):
+                text = "Makes the next step possible"
+            elif way.move["kind"] == "turn":
+                text = "Turns its damage"
             else:
-                text = "Adds none you want yet"
-            facts.append(label(text, "good" if way.chance > 0.2 else "small"))
+                text = OPENS.get(way.names[0], "Lets its own modifiers roll" if way.move["kind"] == "socket" else "Adds none you want yet")
+            facts.append(label(text, "good" if max(way.chance, way.ends) > 0.2 else "small"))
             if way.room:
                 text = "Prefix or suffix, 50% each" if 0.01 < way.room[0] < 0.99 else f"Always a {SIDES[way.room[0] < 0.5]}"
                 if text.startswith("Prefix") and abs(way.room[0] - 0.5) > 0.02:
@@ -981,6 +1021,8 @@ class CraftWindow(GamePanel):
         row.addWidget(button("Change the step", lambda: self.show_own(way.names)))
         row.addStretch(1)
         column.addLayout(row)
+        for text in way.about:
+            column.addWidget(label(text, "small"))
         column.addWidget(label("Or click what you got:", "small"))
         found = results(self.play.craft.page, self.play.have, way, self.answer["do"])
         shown = found
@@ -1241,9 +1283,11 @@ class ImportPage(Page):
         window._before()
         play.load(read)
         play.last = f"Your item is up to date: {read['name']}."
-        changed = play.craft.level != read["level"] or set(read["runes"]) - set(play.craft.runes)
+        sockets = max(play.craft.holes, read["sockets"])
+        changed = play.craft.level != read["level"] or set(read["runes"]) - set(play.craft.runes) or sockets != play.craft.holes
+        play.craft.sockets = sockets
         play.craft.level, play.craft.base = read["level"], read["base"]
-        play.craft.runes = [rune for rune in crafting.RUNES if rune in (*play.craft.runes, *read["runes"])]
+        play.craft.runes = [rune for rune in crafting.RUNE_LINES if rune in (*play.craft.runes, *read["runes"])]
         if changed:
             window.solve()
         else:
@@ -1253,7 +1297,7 @@ class ImportPage(Page):
     def plan(self) -> None:
         read, window = self.read, self.window_
         craft = Craft(read["item"], read["base"], read["level"], limits=read["limits"], never=read["never"],
-                      more_quality=read["more_quality"], runes=read["runes"])  # fmt: skip
+                      more_quality=read["more_quality"], runes=read["runes"], sockets=read["sockets"])  # fmt: skip
         if window.play:
             craft.cost, craft.careful = window.play.craft.cost, window.play.craft.careful
         window.goal_page.start(craft, read)
@@ -1289,8 +1333,10 @@ class GoalPage(Page):
         self.level = Stepper("item level", 1, 100, 82)
         self.level.changed.connect(self._level_changed)
         self.cost = Stepper("price of a white base", 0, 9999, 5, "ex")
+        self.sockets = Stepper("augment sockets", 0, 6, 0)
+        self.sockets.setToolTip("How many augment sockets the item has or can get. An Artificer's Orb adds one. Special runes need one each")
         for name, widget in (("Item", self.types), ("Base", self.bases), ("", self.fixed), ("Item level", self.level),
-                             ("A white base costs", self.cost)):  # fmt: skip
+                             ("A white base costs", self.cost), ("Augment sockets", self.sockets)):  # fmt: skip
             both = _row(8)
             if name:
                 text = label(name, "muted", wrap=False)
@@ -1323,17 +1369,41 @@ class GoalPage(Page):
             lists.addWidget(holder, 1)
         self.column.addLayout(lists, 1)
 
+        ends = _row(14)
+        self.finish, self.turn = QComboBox(), QComboBox()
+        for name, widget, tip in (
+            ("Finish with", self.finish, "Once the item has every modifier you want. A Vaal Orb corrupts it, and most of them miss, so this costs many items"),
+            ("Turn its damage into", self.turn, "A rune of Aldur in a free socket turns every fire, cold and lightning modifier at the end. Pick the modifiers as they are before that"),
+        ):  # fmt: skip
+            widget.setAccessibleName(name)
+            widget.setToolTip(tip)
+            widget.setMaxVisibleItems(20)
+            widget.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+            text = label(name, "muted", wrap=False)
+            self.captions[name] = text
+            both = _row(8)
+            both.addWidget(text)
+            both.addWidget(widget)
+            ends.addLayout(both)
+        ends.addStretch(1)
+        self.column.addLayout(ends)
         self.careful = QCheckBox("Only plan steps that can't lose a modifier you want, or ruin the item")
         self.breach = QCheckBox(f"{BREACH} may give up a prefix for 40% quality")
+        self.putrefy = QCheckBox(f"{PUTREFACTION} may be used, which corrupts the item")
         self.runes = [QCheckBox(f"{crafting.RUNES[0]}: a fourth suffix"), QCheckBox(f"{crafting.RUNES[1]}: a second crafted modifier")]
-        for one in (self.careful, self.breach, *self.runes):
-            one.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        options = QGridLayout()
-        options.setHorizontalSpacing(px(24))
-        options.setVerticalSpacing(px(4))
-        for at, one in enumerate((self.careful, self.runes[0], self.breach, self.runes[1])):
-            options.addWidget(one, at // 2, at % 2)
-        options.setColumnStretch(2, 1)
+        self.aldur = QCheckBox("A rune of Aldur may turn damage into the element you want")
+        for one in self.runes:
+            one.setToolTip("Takes an augment socket for good, and you can only wear one item with it")
+        options = _row(24)
+        for side in ((self.careful, self.breach, self.putrefy), (*self.runes, self.aldur)):
+            part = QVBoxLayout()
+            part.setSpacing(px(4))
+            for one in side:
+                one.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                part.addWidget(one)
+            part.addStretch(1)
+            options.addLayout(part)
+        options.addStretch(1)
         self.column.addLayout(options)
         self.runes[0].toggled.connect(lambda _on: self._heads())
         self.says = label("", "muted")
@@ -1367,8 +1437,12 @@ class GoalPage(Page):
         self._fill_bases()
         self.level.set(craft.level)
         self.cost.set(round(craft.cost))
+        self.sockets.set(craft.holes)
+        self._fill_finish()
         self.careful.setChecked(craft.careful)
         self.breach.setChecked(craft.breach)
+        self.putrefy.setChecked(craft.putrefy)
+        self.aldur.setChecked(any("Aldur" in rune for rune in craft.runes))
         for rune, box in zip(crafting.RUNES, self.runes):
             box.setChecked(rune in craft.runes)
             box.setEnabled(not (item and rune in item["runes"]))
@@ -1376,6 +1450,30 @@ class GoalPage(Page):
         self.find.clear()
         self._fill()
         self.find.setFocus()
+
+    def _fill_finish(self) -> None:
+        """What can come after the last modifier."""
+        craft = self.craft
+        self.finish.clear()
+        self.finish.addItem("Nothing more", {})
+        enchants = craft.info.get("enchants", [])
+        for upgraded in (False, True):
+            for at, one in enumerate(enchants):
+                if not upgraded or one.get("upgraded"):
+                    text = line(one["upgraded"] if upgraded else one["text"])
+                    self.finish.addItem(f"Corrupted: {text}" + (", upgraded" if upgraded else ""), {"enchant": at, "upgraded": upgraded})
+        if craft.page in ("Rings", "Amulets"):
+            self.finish.addItem(f"Corrupted: {crafting.SIPHONER}, one modifier less and higher numbers", {"siphon": True})
+        now = {key: value for key, value in craft.finish.items() if key != "rune"}
+        self.finish.setCurrentIndex(next((at for at in range(self.finish.count()) if self.finish.itemData(at) == now), 0))
+        self.turn.clear()
+        self.turn.addItem("Leave it as it is", "")
+        for element, rune in crafting.turning_runes(craft.page).items():
+            self.turn.addItem(f"{element.capitalize()} ({rune})", rune)
+        self.turn.setCurrentIndex(max(0, self.turn.findData(craft.finish.get("rune", ""))))
+        for name, widget in (("Finish with", self.finish), ("Turn its damage into", self.turn)):
+            widget.setVisible(widget.count() > 1)
+            self.captions[name].setVisible(widget.count() > 1)
 
     def _fill_bases(self) -> None:
         special = [name for name, base in crafting.rules()["bases"].items() if base["type"] == self.craft.page]
@@ -1395,6 +1493,8 @@ class GoalPage(Page):
         self.craft = Craft(self.types.currentData(), level=self.craft.level, cost=self.craft.cost)
         self.goal = {}
         self._fill_bases()
+        self._fill_finish()
+        self.sockets.set(self.craft.holes)
         self._filling = False
         self._fill()
 
@@ -1402,6 +1502,7 @@ class GoalPage(Page):
         if self._filling or self.bases.currentData() is None:
             return
         self.craft.on_base(self.bases.currentData())
+        self.sockets.set(self.craft.holes)
         self._fill()
 
     def _level_changed(self, level: int) -> None:
@@ -1420,12 +1521,12 @@ class GoalPage(Page):
             inside = QWidget()
             column = _column(inside, 0, (8, 2, 8, 2))
             can = [index for index, mod in enumerate(mods) if mod["side"] == side and index not in craft.never and self._tiers(index)]
-            for index in sorted(can, key=lambda index: (index not in self.goal, index not in on_item, bool(mods[index].get("desecrated")), bool(mods[index].get("only")))):
+            for index in sorted(can, key=lambda index: (index not in self.goal, index not in on_item, bool(crafting.source(mods[index])), bool(mods[index].get("desecrated")), bool(mods[index].get("only")))):
                 row = plain()
                 inner = QHBoxLayout(row)
                 inner.setContentsMargins(0, 0, 0, 0)
                 inner.setSpacing(px(8))
-                kind = "Desecrated" if mods[index].get("desecrated") else "From an essence or alloy" if mods[index].get("only") else ""
+                kind = crafting.source(mods[index])
                 mine = f"On your item, tier {on_item[index]}" if index in on_item else ""
                 words = line(mods[index]["tiers"][self._tiers(index)[0] - 1][1])
                 inner.addWidget(tick(words, index in self.goal, lambda on, index=index: self._pick(index, on), ". ".join(filter(None, (mine, kind)))), 1)
@@ -1438,6 +1539,10 @@ class GoalPage(Page):
         rune = craft.info["cap"] == 3
         for box in self.runes:
             box.setVisible(rune)
+        for one in (self.sockets, self.captions["Augment sockets"]):
+            one.setVisible(rune and bool(craft.info["sockets"] or craft.holes))
+        self.aldur.setVisible(bool(crafting.turning_runes(craft.page)))
+        self.putrefy.setVisible(bool(craft.info["bone"]))
         self.breach.setVisible(any(one["name"] == BREACH for one in craft.info["essences"]))
         self._heads()
         self._search(self.find.text())
@@ -1465,7 +1570,10 @@ class GoalPage(Page):
 
     def _room(self, side: int) -> int:
         craft = Craft(self.craft.page, limits=self.craft.limits, runes=[crafting.RUNES[0]] if self.runes[0].isChecked() else [])
-        return craft.room(side)
+        # A Liquid Contempt trades a place on one side for one on the other
+        trade = any(crafting.grants(mods_of(craft.page)[one["mod"]]) == SIDES[side] for one in craft.info["essences"])
+        other = Craft.room(craft, 1 - side)
+        return craft.room(side) + (trade and self._count(side) >= craft.room(side) and self._count(1 - side) < other)
 
     def _count(self, side: int) -> int:
         return sum(mods_of(self.craft.page)[mod]["side"] == side for mod in self.goal)
@@ -1498,7 +1606,7 @@ class GoalPage(Page):
         words = text.lower().split()
         mods = mods_of(self.craft.page)
         for mod, row in self.rows.items():
-            name = line(mods[mod]["tiers"][0][1]).lower() + (" desecrated" if mods[mod].get("desecrated") else "")
+            name = f"{line(mods[mod]['tiers'][0][1])} {crafting.source(mods[mod])} {'desecrated' if mods[mod].get('desecrated') else ''}".lower()
             row.setVisible(all(word in name for word in words))
 
     def _tell(self, text: str, bad: bool = False) -> None:
@@ -1514,7 +1622,17 @@ class GoalPage(Page):
         craft = Craft(**{**self.craft.__dict__, "want": [[mod, tier] for mod, tier in self.goal.items()], "cost": self.cost.value, "level": self.level.value})
         craft.careful = self.careful.isChecked()
         craft.breach = self.breach.isChecked() and not self.breach.isHidden()
+        craft.putrefy = self.putrefy.isChecked() and not self.putrefy.isHidden()
         craft.runes = [rune for rune, box in zip(crafting.RUNES, self.runes) if box.isChecked() and not box.isHidden()]
+        # What the item has in it already, and the ones that turn damage
+        craft.runes += [rune for rune in (self.item or {}).get("runes", []) if rune not in craft.runes]
+        if self.aldur.isChecked() and not self.aldur.isHidden():
+            craft.runes += [rune for rune in crafting.turning_runes(craft.page).values() if rune not in craft.runes]
+        craft.sockets = self.sockets.value if self.sockets.value != craft.info["sockets"] else None
+        craft.finish = dict(self.finish.currentData() or {}) | ({"rune": self.turn.currentData()} if self.turn.currentData() else {})
+        if self.item and self.item["corrupted"] and not ({"enchant", "siphon"} & set(craft.finish)):
+            self._tell("This item is corrupted, so only what you pick under Finish with can still change it.", True)
+            return
         self.window_.begin(craft, self.item, self.keep)
 
 
@@ -1672,6 +1790,8 @@ class OwnPage(Page):
         if best and way.spend > best.spend * 1.005:
             text += f", {window.money(way.spend - best.spend)} more than the best way"
         column.addWidget(label(f"{text}."))
+        for words in way.about:
+            column.addWidget(label(words, "small"))
         if "Omen of Whittling" in mine and (low := play.lowest(way.move.get("side"))):
             column.addWidget(label(f"Removes {line(low.text)}, the modifier with the lowest level."))
         if yours.get("unpriced"):
