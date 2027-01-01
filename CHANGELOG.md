@@ -5,9 +5,12 @@ The app shows these notes with each update. A new version here and in
 
 ## 0.9.2
 
-- The **leveling guide** no longer stays on a conversation. The game doesn't log the ones you
-  click through, so after half a minute the highlight moves to the next step. The conversation
-  stays on the list, marked "not logged", until you tick it or finish the zone.
+- The **leveling guide** shows under the highlighted step whether it ticks itself or needs
+  **Ctrl+N**. The game doesn't log conversations you click through, for example.
+- **Ctrl+N** always moves to the next step. Before, an open question about an earlier reward
+  took the key. You answer those in the guide, under **Rewards**.
+- New key: **Ctrl+M** goes back a step, in the leveling guide and the Ritual checklist. You can
+  change it in the settings.
 
 ## 0.9.1
 

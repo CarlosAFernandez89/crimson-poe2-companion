@@ -315,6 +315,8 @@ class Progress:
     done: set[str] = field(default_factory=set)
     pinned: bool = False
     path: Path | None = None
+    # The map before this one, its ticks, and the tablets it used. Not saved.
+    before: tuple[int, set[str], list[Tablet]] | None = None
 
     @classmethod
     def load(cls, path: Path) -> Progress:
@@ -363,11 +365,24 @@ class Progress:
                 return
         self.finish_map()
 
+    def undo_step(self) -> None:
+        """Untick the last step, or go back to the map before if none are ticked."""
+        for key, _ in reversed(STEPS):
+            if key in self.done:
+                self.done.remove(key)
+                return
+        if self.before:
+            self.map, self.done, used = self.before
+            self.before = None
+            for tablet in used:
+                tablet.uses += 1
+
     def finish_map(self) -> bool:
         """Returns whether that was the last map of the chain."""
-        for tablet in self.tablets:
-            if tablet.bought:
-                tablet.uses = max(0, tablet.uses - 1)
+        used = [tablet for tablet in self.tablets if tablet.bought and tablet.uses > 0]
+        for tablet in used:
+            tablet.uses -= 1
+        self.before = self.map, self.done, used
         self.done = set()
         last = self.map >= MAPS
         self.map = 1 if last else self.map + 1

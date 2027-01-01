@@ -1251,6 +1251,7 @@ class Companion(QObject):
     guide_pressed = Signal()
     craft_pressed = Signal()
     next_pressed = Signal()
+    back_pressed = Signal()
     command_pressed = Signal(str)
     escape_pressed = Signal()
     prices_changed = Signal()
@@ -1309,6 +1310,7 @@ class Companion(QObject):
         self.guide_pressed.connect(self.toggle_guide)
         self.craft_pressed.connect(self.toggle_craft)
         self.next_pressed.connect(self.next_step)
+        self.back_pressed.connect(self.undo_step)
         self.command_pressed.connect(self.send_command)
         self.escape_pressed.connect(self._escape)
         self.prices_changed.connect(self.overlay.prices_updated)
@@ -1482,6 +1484,11 @@ class Companion(QObject):
 
     def _start_hotkey(self, name: str) -> str:
         """Returns a problem to show, or an empty string."""
+
+        def has_steps() -> bool:
+            pinned = self.progress.pinned and not self.islands.active
+            return (self.leveling.active or pinned) and game_is_focused()
+
         action, when = {
             "hotkey": (self.hotkey_pressed.emit, lambda: self.overlay_open or game_is_focused()),
             "guide_key": (
@@ -1492,11 +1499,8 @@ class Companion(QObject):
                 self.craft_pressed.emit,
                 lambda: self.craft_open or self.overlay_open or self.guide_open or game_is_focused(),
             ),
-            "next_key": (
-                self.next_pressed.emit,
-                lambda: (self.leveling.active or self.progress.pinned and not self.islands.active)
-                and game_is_focused(),
-            ),
+            "next_key": (self.next_pressed.emit, has_steps),
+            "back_key": (self.back_pressed.emit, has_steps),
         }[name]
         try:
             hotkey = GlobalHotkey(getattr(self.settings, name), action, when=when)
@@ -1606,6 +1610,12 @@ class Companion(QObject):
             self.leveling.next_step()
         else:
             self.guide.next_step()
+
+    def undo_step(self) -> None:
+        if self.leveling.active:
+            self.leveling.undo_step()
+        else:
+            self.guide.undo_step()
 
     def toggle_guide(self) -> None:
         if self.guide.isVisible():

@@ -738,6 +738,12 @@ class GuideWindow(GamePanel):
         if self.isVisible():
             self.redraw()
 
+    def undo_step(self) -> None:
+        self.progress.undo_step()
+        self._save()
+        if self.isVisible():
+            self.redraw()
+
     def finish_map(self) -> None:
         if self.progress.finish_map():
             self.say("Chain finished. Ready for the next Head of the King.")
@@ -824,5 +830,5 @@ class PinnedList(OnGame):
                                        changed, crossed=True))  # fmt: skip
         everything = len(self.progress.done) == len(know.STEPS)
         action = "starts the next map" if everything else "ticks the next step"
-        self.column.addWidget(label(f"{self.settings.next_key} {action}", "small"))
+        self.column.addWidget(label(f"{self.settings.next_key} {action}, {self.settings.back_key} goes back", "small"))
         self.fit()
