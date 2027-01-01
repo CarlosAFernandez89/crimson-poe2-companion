@@ -80,7 +80,7 @@ and the app works out the cheapest way to get them.
    copied with Ctrl+Alt+C. **New item** starts from a white base.
 2. Tick the modifiers you want, and the lowest tier that's good enough for each. Next to each one is its
    weight and its share: how often an orb that adds a prefix (or suffix) gives it. Click that to see
-   every tier. Weights are players' estimates, and the ones nobody has measured say so.
+   every tier. **Weights with** shows them for Greater and Perfect orbs, and crosses out what those can't give. Weights are players' estimates, and the ones nobody has measured say so.
    The ones from special runes, Bloodvials and liquid emotions are in the list too, and say what they need.
    Set how many augment sockets the item has, and under **Finish with** the corruption you want on it.
 3. The left side shows your item, what you still need, and what you've spent. The right side shows every

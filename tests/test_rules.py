@@ -103,17 +103,23 @@ class Limits(unittest.TestCase):
 
     def test_the_weights_shown_are_the_ones_planned_with(self):
         rune = "Uhtred's Sidereus"
-        for page, mod, tier, level, runes in (("Boots_dex", 7, 1, 82, []), ("Rings", 2, 4, 60, []), ("Boots_dex", 42, 2, 82, [rune])):
+        plain, greater, perfect = "Orb of Augmentation", "Greater Orb of Augmentation", "Perfect Orb of Augmentation"
+        for page, mod, tier, level, runes, orb in (
+            ("Boots_dex", 7, 1, 82, [], plain), ("Rings", 2, 4, 60, [], plain), ("Boots_dex", 42, 2, 82, [rune], plain),
+            ("Boots_dex", 1, 2, 82, [], greater), ("Boots_dex", 1, 2, 82, [], perfect), ("Boots_dex", 7, 1, 82, [], perfect), ("Rings", 2, 4, 60, [], perfect),
+        ):  # fmt: skip
             side = crafting.load()["items"][page]["mods"][mod]["side"]
-            weight, share, sure = crafting.weight_of(page, mod, range(1, tier + 1), level, runes=runes)
+            weight, share, sure = crafting.weight_of(page, mod, range(1, tier + 1), level, runes=runes, floor={plain: 0, greater: 44, perfect: 70}[orb])
             self.assertEqual(sure, "guess" if runes else "")
             self.assertGreater(weight, 0)
             self.solve(item=page, want=[[mod, tier]], level=level)
             # A blue item with the other side taken can only get this side
             mods = [{"side": ("suffix", "prefix")[side]}]
-            step = crafting.check_step(self.engine, page, ["Orb of Augmentation"], rare=False, mods=mods, runes=runes, level=level)
+            step = crafting.check_step(self.engine, page, [orb], rare=False, mods=mods, runes=runes, level=level)
             hit = sum(one["chance"] for one in step["outcomes"] if mod in one["item"]["good"])
             self.assertAlmostEqual(hit, share, places=3)
+        life = crafting.load()["items"]["Boots_dex"]["mods"][5]
+        self.assertEqual(crafting.rollable(life, 82, 70), [1])  # none is that high, so the best one still comes
         self.assertEqual(crafting.weight_of("Rings", 2, [1], 60), (0, 0, ""))  # needs item level 74
         bones = next(at for at, one in enumerate(crafting.load()["items"]["Rings"]["mods"]) if one.get("desecrated"))
         self.assertEqual(crafting.weight_of("Rings", bones, [1]), (0, 0, ""))

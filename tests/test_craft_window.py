@@ -344,6 +344,11 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(page.weights[2].text(), every)
         page.weights[2].click()
         self.assertIn("level 74", self.texts(page.details[2]))
+        page.orb.setCurrentIndex(page.orb.findData(70))
+        self.assertTrue(page.weights[2].text().startswith("1,000 "))  # only T1 is high enough
+        self.assertEqual(self.texts(page.details[2]).count("too low"), page.tiers[2].count() - 1)
+        page.orb.setCurrentIndex(0)
+        self.assertEqual(page.weights[2].text(), every)
         page._search("no such modifier")
         self.assertTrue(page.details[2].isHidden())
         page._search("")

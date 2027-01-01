@@ -130,12 +130,28 @@ def source(mod: dict) -> str:
 
 # What's said about a weight, by where it comes from. PoE2DB's own need no word
 WEIGHT_FROM = {"poe2db": "", "borrowed": "similar item", "unknown": "guess"}
+# The lowest modifier level each kind of orb gives, as in Model::makeMoves
+ORBS = {
+    "Plain orbs": 0,
+    "Greater Transmutation or Augmentation": 44,
+    "Perfect Transmutation or Augmentation": 70,
+    "Greater Regal, Exalted or Chaos": 35,
+    "Perfect Regal, Exalted or Chaos": 50,
+}
 
 
-def weight_of(page: str, mod: int, tiers: range | list[int], level: int = 100, never: list[int] = (), runes: list[str] = ()) -> tuple[float, float, str]:
+def rollable(mod: dict, level: int, floor: int = 0) -> list[int]:
+    """The tiers, from 1, that an orb can give on an item of this level. Without one as high as the orb's lowest
+    modifier level, the best one can still roll."""
+    can = [at for at, tier in enumerate(mod["tiers"], 1) if tier[0] <= level]
+    return [at for at in can if mod["tiers"][at - 1][0] >= floor] or can[:1]
+
+
+def weight_of(page: str, mod: int, tiers: range | list[int], level: int = 100, never: list[int] = (), runes: list[str] = (), floor: int = 0) -> tuple[float, float, str]:
     """How much these tiers weigh together, which share that is of all prefixes (or suffixes) that can roll at an
     item level, and where it comes from (WEIGHT_FROM). All nothing for a modifier that no plain orb gives.
-    runes: the special ones in the item, whose modifiers roll too. The one this modifier needs is always counted."""
+    runes: the special ones in the item, whose modifiers roll too. The one this modifier needs is always counted.
+    floor: the orb's lowest modifier level, one of ORBS."""
     mods = load()["items"][page]["mods"]
     mine = mods[mod]
     runes = {"", mine.get("rune", ""), *runes}
@@ -144,11 +160,12 @@ def weight_of(page: str, mod: int, tiers: range | list[int], level: int = 100, n
         one = mods[at]
         return at not in never and not one.get("only") and not one.get("desecrated") and one.get("rune", "") in runes
 
-    can = [tier for at, tier in enumerate(mine["tiers"], 1) if at in tiers and tier[0] <= level] if rolls(mod) else []
+    can = [mine["tiers"][at - 1] for at in rollable(mine, level, floor) if at in tiers] if rolls(mod) else []
     weight = sum(tier[2] for tier in can)
     if not weight:
         return 0, 0, ""
-    every = sum(tier[2] for at, one in enumerate(mods) if one["side"] == mine["side"] and rolls(at) for tier in one["tiers"] if tier[0] <= level)
+    every = sum(tier[2] for at, one in enumerate(mods) if one["side"] == mine["side"] and rolls(at)
+                for tier in (one["tiers"][each - 1] for each in rollable(one, level, floor)))
     found = {tier[3] for tier in can}
     return weight, weight / every, next((WEIGHT_FROM[one] for one in ("unknown", "borrowed") if one in found), "")
 

@@ -838,7 +838,7 @@ class CraftWindow(GamePanel):
             runes = craft.runes + [mods[one].get("rune", "") for one, _ in craft.want]
             weight, share, sure = crafting.weight_of(craft.page, mod, range(1, tier + 1), craft.level, craft.never, runes)
             if weight:
-                words.addWidget(label(f"Weight {weight:,.0f}{f' ({sure})' if sure else ''}, {part_of(share)} of {SIDES[mods[mod]['side']]}es", "small"))
+                words.addWidget(label(f"Weight {weight:,.0f}{f' ({sure})' if sure else ''}, {part_of(share)} of {SIDES[mods[mod]['side']]}es with a plain orb", "small"))
             row.addWidget(box, 1)
             column.addLayout(row)
         if ending := craft.ending():
@@ -1415,7 +1415,20 @@ class GoalPage(Page):
         self.find.setAccessibleName("Search modifiers")
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._search)
-        self.column.addWidget(self.find)
+        self.orb = QComboBox()
+        self.orb.setAccessibleName("Show weights for")
+        self.orb.setToolTip("Greater and Perfect orbs can't give low tiers, so the others come more often.\n"
+                            "If all tiers of a modifier are too low for the orb, its best one can still come.\n"
+                            "This only changes the numbers shown here. The plan always counts with the orb it uses")  # fmt: skip
+        for name, floor in crafting.ORBS.items():
+            self.orb.addItem(f"{name}, level {floor} or higher" if floor else name, floor)
+        self.orb.currentIndexChanged.connect(lambda _at: self._weigh())
+        finding = _row(8)
+        finding.addWidget(self.find, 1)
+        finding.addSpacing(px(8))
+        finding.addWidget(label("Weights with", "muted", wrap=False))
+        finding.addWidget(self.orb)
+        self.column.addLayout(finding)
         lists = _row(16)
         self.heads, self.totals, self.lists = [], [], []
         for side in (0, 1):
@@ -1438,7 +1451,7 @@ class GoalPage(Page):
         self.column.addLayout(lists, 1)
         about = label("Click a weight for every tier. Weights are players' estimates from poe2db.tw (CC BY-NC-SA 3.0), because the game doesn't publish its own.", "small")
         about.setToolTip("The share is how often an orb that adds a prefix, or a suffix, gives this one on an item of this level.\n"
-                         "It goes up once other modifiers are on, because an item can't get the same kind twice. Greater and Perfect orbs leave out low tiers.\n"
+                         "It goes up once other modifiers are on, because an item can't get the same kind twice.\n"
                          "\"similar item\": nobody measured it on this item type, so it's the weight from one like it. \"guess\": nobody measured it at all.")  # fmt: skip
         self.column.addWidget(about)
 
@@ -1670,7 +1683,7 @@ class GoalPage(Page):
     def _weight(self, mod: int, tiers: range) -> tuple[float, float, str]:
         mods = mods_of(self.craft.page)
         runes = [*(self.item or {}).get("runes", []), *(mods[one].get("rune", "") for one in self.goal)]
-        return crafting.weight_of(self.craft.page, mod, tiers, self.craft.level, self.craft.never, runes)
+        return crafting.weight_of(self.craft.page, mod, tiers, self.craft.level, self.craft.never, runes, self.orb.currentData())
 
     def _weigh(self) -> None:
         """The weight of each modifier: of the tiers that are good enough for a wanted one, and of all for the others."""
@@ -1713,14 +1726,20 @@ class GoalPage(Page):
         grid.setHorizontalSpacing(px(10))
         grid.setVerticalSpacing(px(2))
         grid.setColumnStretch(1, 1)
-        for at, (level, text, *_) in enumerate(mods_of(self.craft.page)[mod]["tiers"], 1):
+        one_of = mods_of(self.craft.page)[mod]
+        rolls = crafting.rollable(one_of, self.craft.level, self.orb.currentData()) if not crafting.source(one_of) or one_of.get("rune") else self._tiers(mod)
+        for at, (level, text, *_) in enumerate(one_of["tiers"], 1):
             weight, share, sure = self._weight(mod, range(at, at + 1))
-            can = level <= self.craft.level
+            can = at in rolls
             for place, (words, wraps) in enumerate((
                 (f"T{at}", False), (line(text), True), (f"level {level}", False), (f"{weight:,.0f}" if weight else "", False),
-                (part_of(share) if weight else "" if can else "too high", False), (sure, False),
+                (part_of(share) if weight else "" if can else "too high" if level > self.craft.level else "too low", False), (sure, False),
             )):  # fmt: skip
                 one = craft_label(words, "open", wraps) if not can else label(words, "warning" if place == 5 and sure == "guess" else "small", wraps)
+                if not can and place < 3:
+                    font = one.font()
+                    font.setStrikeOut(True)
+                    one.setFont(font)
                 grid.addWidget(one, at - 1, place, Qt.AlignmentFlag.AlignTop | (Qt.AlignmentFlag.AlignRight if place > 1 else Qt.AlignmentFlag(0)))
         outer.addWidget(table)
 
