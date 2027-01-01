@@ -1343,7 +1343,7 @@ class Companion(QObject):
             self.settings_window.show()
         else:
             ready = (f"{APP_NAME} is ready. {self.settings.hotkey} checks prices, "
-                     f"{self.settings.guide_key} opens the guides and {self.settings.craft_key} plans crafts.")  # fmt: skip
+                     f"{self.settings.guide_key} opens the guides and {self.settings.craft_key} plans crafts (work in progress).")  # fmt: skip
             if self.settings.exp_hints and not self.settings.log_told:
                 ready += ("\nIt reads the game's log to show hints on Expedition islands. "
                           "You can turn that off in the settings.")  # fmt: skip
@@ -1365,7 +1365,7 @@ class Companion(QObject):
         self.menu.addAction(self.update_entry)
         for text, action in (
             ("Guides", self.toggle_guide),
-            ("Crafting", self.toggle_craft),
+            ("Crafting (work in progress)", self.toggle_craft),
             ("Settings", self.open_settings),
             ("Sign in to the trade site", self.open_sign_in),
             ("Quit", self.quit),

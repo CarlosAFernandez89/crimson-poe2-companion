@@ -419,6 +419,7 @@ class CraftWindow(GamePanel):
         title = label("Crafting", wrap=False)
         title.setStyleSheet(css("font-family: 'Alegreya Sans SC'; font-size: 23px; font-weight: 700;"))
         row.addWidget(title)
+        row.addWidget(label("Work in progress. Check a step before you spend a lot on it.", "small", wrap=False))
         for text, action in (("Import item", self.show_import), ("New item", self.new_item)):
             row.addWidget(button(text, action, "mechanic"))
         row.addStretch(1)

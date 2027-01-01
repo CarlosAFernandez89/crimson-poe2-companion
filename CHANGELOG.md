@@ -12,6 +12,10 @@ The app shows these notes with each update. A new version here and in
 - **What to sell** and **Genesis Tree** follow today's prices, down to which Catalysts to take
   away from the tree.
 - **Settings** has a **Breach** tab.
+- **Crafting planner (work in progress):** press **Ctrl+T**, pick an item and the modifiers you
+  want, and it looks for the cheapest way to make it, with the price and chance of every step.
+  It's an early version. Plans can be wrong, and the odds are players' estimates, so check a
+  step before you spend a lot on it. You can change the key in **General**.
 
 ## 0.8.1
 

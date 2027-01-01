@@ -372,7 +372,7 @@ class SettingsWindow(QWidget):
         self._heading("Hotkeys")
         self._hotkey("hotkey", "The item under the mouse, or the open Ritual window")
         self._hotkey("guide_key", "")
-        self._hotkey("craft_key", "Reads the item under the mouse, if there is one")
+        self._hotkey("craft_key", "Work in progress. Reads the item under the mouse, if there is one")
         self._hotkey("next_key", "For the leveling guide and the Ritual checklist")
         self._draw_commands()
         self._heading("Trade site")

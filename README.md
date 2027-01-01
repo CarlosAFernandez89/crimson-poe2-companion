@@ -73,7 +73,9 @@ Ctrl+D.
 
 ## Plan a craft
 
-Press **Ctrl+T**, or choose **Crafting** from the tray icon. Pick an item and the modifiers you want,
+**This is work in progress.** Plans can be wrong, so check a step before you spend a lot on it.
+
+Press **Ctrl+T**, or choose **Crafting (work in progress)** from the tray icon. Pick an item and the modifiers you want,
 and the app works out the cheapest way to get them.
 
 1. With the mouse over an item in game, Ctrl+T reads it. Or choose **Import item** and paste one you
