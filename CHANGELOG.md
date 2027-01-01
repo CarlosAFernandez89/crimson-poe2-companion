@@ -9,6 +9,7 @@ The app shows these notes with each update. A new version here and in
   of Jungle Ruins, before Mighty Silverfist. It was in Infested Barrens. Your ticks are kept.
 - **Alt leveling** leaves out The Molten Vault and the steps around it. Only your first
   character needs the Forgemaster's Bench.
+- In Aggorat, the Sacrificial Altar is at the top left of the map, not the top right.
 
 ## 0.9.3
 
