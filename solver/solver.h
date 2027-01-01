@@ -34,6 +34,7 @@ struct Solver {
     std::vector<uint32_t> rank;
     int start = 0;  // which of the model's starts is best
     const State* given = nullptr;  // the item the player already has
+    std::vector<State> also;  // items to work out even if the plan never leads to them
     size_t n = 0;
     // Moves of item s are moveAt[s] .. moveAt[s + 1], their outcomes outAt[k] .. outAt[k + 1]
     std::vector<uint32_t> moveAt, outAt;
@@ -49,22 +50,32 @@ struct Solver {
     double seconds[2] = {};
     int rounds = 0;
 
-    Solver(const Model& model, int threads_) : m(model), threads(std::max(1, threads_)) { if (m.moves.size() > 255) throw std::runtime_error("Too many kinds of moves"); }
+    Solver(const Model& model, int threads_) : m(model), threads(std::max(1, threads_)) { if (m.moves.size() > 255) throw std::runtime_error("Too many kinds of moves");
+        for (int s : {0, 1}) junk[s] = m.most(s) + 1;
+        runes = m.q.runes ? 4 : 1;
+        second = m.q.runes & SECOND_CRAFTED ? m.n + 3 : 1;
+    }
 
     void check() const { if (stop && *stop) throw Cancelled{}; }
 
     // ------------------------------------------------------------ keys
+    uint32_t junk[2] = {4, 4}, second = 1, runes = 1;  // how many values each can have
     uint32_t key(const State& s) const {
         uint32_t marks = m.n + 3, k = s.rare;
         for (int i = 0; i < m.n; i++) k = k * 3 + s.t[i];
-        return ((((k * 4 + s.junk[0]) * 4 + s.junk[1]) * marks + s.fractured) * marks + s.desecrated) * marks + s.crafted;
+        k = (((k * junk[0] + s.junk[0]) * junk[1] + s.junk[1]) * marks + s.fractured) * marks + s.desecrated;
+        k = k * marks + s.crafted;
+        if (second > 1) k = k * second + s.second;
+        return runes > 1 ? k * runes + s.runes : k;
     }
     State state(uint32_t k) const {
         uint32_t marks = m.n + 3;
         State s;
         auto take = [&](uint32_t by) { uint32_t v = k % by; k /= by; return uint8_t(v); };
+        if (runes > 1) s.runes = take(runes);
+        if (second > 1) s.second = take(second);
         s.crafted = take(marks); s.desecrated = take(marks); s.fractured = take(marks);
-        s.junk[1] = take(4); s.junk[0] = take(4);
+        s.junk[1] = take(junk[1]); s.junk[0] = take(junk[0]);
         for (int i = m.n; i--;) s.t[i] = take(3);
         s.rare = uint8_t(k);
         return s;
@@ -79,7 +90,7 @@ struct Solver {
     // ------------------------------------------------------------ every item and move
     void explore() {
         auto begin = std::chrono::steady_clock::now();
-        uint32_t marks = m.n + 3, size = 2 * 16 * marks * marks * marks;
+        uint32_t marks = m.n + 3, size = 2 * junk[0] * junk[1] * marks * marks * marks * second * runes;
         for (int i = 0; i < m.n; i++) size *= 3;
         std::vector<std::atomic<uint64_t>> bits((size >> 6) + 1);
         struct Found { uint32_t key, moves, outs; uint16_t count; };
@@ -90,6 +101,7 @@ struct Solver {
         auto add = [&](const State& s) { uint32_t k = key(s); if (claim(k)) front.push_back(k); };
         add(State{});
         if (given) add(*given);
+        for (auto& s : also) add(s);
         for (auto& s : m.starts) for (auto& o : s.d) add(o.s);
         while (!front.empty()) {
             check();

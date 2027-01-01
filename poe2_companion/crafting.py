@@ -15,6 +15,7 @@ from . import itemparser
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data" / "crafting.json"
+RULES = HERE / "data" / "craft_rules.json"
 ENGINE = HERE / "bin" / ("craft.exe" if os.name == "nt" else "craft")
 
 _NUMBER = re.compile(r"\(-?[\d.]+--?[\d.]+\)|[\d.]*\d")
@@ -28,6 +29,12 @@ class CraftError(Exception):
 def load() -> dict:
     """Item types, their modifiers with every tier, essences and prices."""
     return json.loads(DATA.read_text("utf-8"))
+
+
+@functools.cache
+def rules() -> dict:
+    """What changes how crafting works: materials with the items they work on, lines on items, and special bases."""
+    return json.loads(RULES.read_text("utf-8"))
 
 
 def one_line(text: str) -> str:
@@ -69,6 +76,70 @@ class Engine:
         self.close()
 
 
+# ------------------------------------------------------------- what works where
+
+RUNES = ("Serle's Triumph", "Astrid's Creativity")  # a fourth suffix, and a second crafted modifier
+
+
+def limits_of(lines: list[str]) -> list[int]:
+    """How many more or fewer prefixes and suffixes an item's lines allow."""
+    out = [0, 0]
+    for amount, side in re.findall(r"([+-]\d+)(?:\([^)]*\))? (Prefix|Suffix) Modifiers? allowed", "\n".join(lines)):
+        out[side == "Suffix"] += int(amount)
+    return out
+
+
+def fits(material: str, page: str) -> bool:
+    """Whether a material works on an item type, by their tags."""
+    have = {"any", *rules()["types"][page]}
+    return any(have >= set(tags.split()) for tags in rules()["materials"][material]["tags"])
+
+
+def why_not(names: list[str], page: str) -> str:
+    """Why the planner can't use these materials on this item type at all. Empty if it can."""
+    known = rules()["materials"]
+    for name in names:
+        row = known.get(name)
+        if not row:
+            return f"There's no crafting material called {name}"
+        if not fits(name, page):
+            return f"{name} doesn't work on {load()['items'][page]['name']}"
+        if row["status"] != "works":
+            return f"{name}: {row.get('why') or 'the planner does not know this one yet'}"
+    return ""
+
+
+def materials_for(page: str, rarity: str = "") -> list[str]:
+    """Every material the planner can use on an item type, and on one rarity of it ("magic")."""
+    return [name for name, row in rules()["materials"].items()
+            if row["status"] == "works" and fits(name, page) and (not rarity or not row["rarity"] or rarity in row["rarity"])]
+
+
+def quality_rules(lines: list[str]) -> dict:
+    """What Omen of Catalysing Exaltation does with an item whose quality can go over 20%.
+
+    Craft of Exile's estimate: 1 + 0.2 times as likely for each 1% up to 20, and 0.12 for each 1% above.
+    """
+    more = sum(int(amount) for amount in re.findall(r"\+?(\d+)(?:\([^)]*\))?% to Maximum Quality", "\n".join(lines)))
+    return {"boost": 5 + 0.12 * more, "catalysts": 20 + more} if more else {}
+
+
+def base_rules(name: str) -> dict:
+    """What the solver needs to know of a base that isn't like the others: how many modifiers fit, and what it can't roll."""
+    base = rules()["bases"].get(name, {})
+    return {"limits": base.get("limits", [0, 0]), "never": base.get("never", [])} | quality_rules([f"{base.get('quality', 0)}% to Maximum Quality"])
+
+
+def check_step(engine: Engine, page: str, use: list[str], **item) -> dict:
+    """A step of the player's own, on an item in the craft solved last: if it's possible, and what it gives.
+
+    item is what "next" takes. See solver/README.md for the answer.
+    """
+    if why := why_not(use, page):
+        return {"possible": False, "why": why}
+    return engine.ask(cmd="next", use=use, ways=1, **item)["yours"]
+
+
 # ------------------------------------------------------- an item from the game
 
 _RANGE = r"(-?[\d.]+)(?:\(([^()]*)\))?"
@@ -86,9 +157,8 @@ _LOCKED = {"corrupted", "twice corrupted", "mirrored", "sanctified"}
 def page_of(item: itemparser.Item) -> str | None:
     """Which of our item types an item is."""
     pages = load()["items"]
-    for name in (item.base, item.base.split(" ")[-1]):
-        if name in pages:  # Ruby, Time-Lost Ruby
-            return name
+    if item.base in pages:  # a Ruby. A Time-Lost one rolls other modifiers
+        return item.base
     if "Flask" in item.base:
         return "Life_Flasks" if "Life" in item.base else "Mana_Flasks"
     page = _PAGES.get(item.category or "")
@@ -160,14 +230,27 @@ def read_item(text: str) -> dict:
         raise CraftError(f"The planner doesn't know how to craft this kind of item: {found.base}")
     if found.rarity not in ("Normal", "Magic", "Rare"):
         raise CraftError(f"A {found.rarity.lower()} item can't be crafted this way")
+    lines = [itemparser._strip_suffix(line.strip()) for line in text.splitlines()]
+    for rule in rules()["lines"]:
+        if rule["status"] == "missing" and any(re.fullmatch(rule["line"], _NUMBER.sub("#", line)) for line in lines):
+            raise CraftError(rule["why"])
+    if "Can be modified while Corrupted" in lines:
+        found.flags -= {"corrupted", "twice corrupted"}
     if locked := sorted(_LOCKED & found.flags):
         raise CraftError(f"This item is {locked[0]}, so it can't be changed any more")
     if found.unidentified:
         raise CraftError("Identify the item first")
-    if re.search(r"(Prefix|Suffix) Modifiers? allowed", text):
-        raise CraftError("This base changes how many modifiers fit, which the planner can't work with yet")
+    if re.search(r"(?m)^Unrevealed|Unrevealed (Prefix|Suffix)|Desecrated (Prefix|Suffix)$", text):
+        raise CraftError("Reveal the desecrated modifier first")
+    base = rules()["bases"].get(found.base, {})
+    # The base's own limits, whatever language its lines are in, and the ones that runes and modifiers add
+    runes = [rune for rune, line in zip(RUNES, ("+1 Suffix Modifier allowed (rune)", "Can have 1 additional Crafted Modifier (rune)")) if line in text]
+    others = [line.strip() for line in text.splitlines() if not line.strip().endswith("(rune)")]
+    limits = limits_of(others)
+    if limits != base.get("limits", [0, 0]) and not any("allowed" in line and line.endswith("(fractured)") for line in others):
+        raise CraftError("A modifier on this item changes how many modifiers fit, and losing it would change that again. The planner can't follow that yet")
     out = {"item": page, "type": load()["items"][page]["name"], "name": found.name, "base": found.base, "rarity": found.rarity,
-           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "mods": [], "unread": []}  # fmt: skip
+           "level": found.item_level or 82, "quality": found.quality or 0, "detailed": bool(found.counts), "limits": limits, "runes": runes, "never": base.get("never", []), "max_quality": quality_rules(lines), "mods": [], "unread": []}  # fmt: skip
 
     def add(lines: list[str], side: int | None, kind: str, tier: int | None) -> bool:
         hit = _find(page, lines, side, kind, tier)
@@ -217,10 +300,11 @@ def read_item(text: str) -> dict:
 
 def start_from(read: dict) -> dict:
     """What the solver needs to know of an item that read_item() has read."""
+    out = {"level": read["level"], "limits": read["limits"], "never": read["never"], "runes": read["runes"]} | read["max_quality"]
     if read["rarity"] == "Normal":
-        return {}
+        return out
     keep = ("mod", "tier", "side", "fractured", "desecrated", "crafted")
-    return {"from": {"rare": read["rarity"] == "Rare", "mods": [{key: mod[key] for key in keep if key in mod} for mod in read["mods"]]}}
+    return out | {"from": {"rare": read["rarity"] == "Rare", "runes": read["runes"], "mods": [{key: mod[key] for key in keep if key in mod} for mod in read["mods"]]}}
 
 
 # ---------------------------------------------------------------- in words
@@ -229,7 +313,7 @@ def start_from(read: dict) -> dict:
 def odds(chance: float) -> str:
     """0.14 is "1 in 7"."""
     if chance >= 0.995:
-        return "always"
+        return "always" if chance > 0.9999 else "over 99%"
     if chance >= 0.2:
         return f"{chance:.0%}"
     return f"1 in {1 / chance:,.0f}" if chance > 0 else "never"
@@ -313,21 +397,37 @@ def change(item: str, before: dict, after: dict) -> str:
     return " and ".join(parts) or "no wanted change"
 
 
+def report_way(item: str, before: dict | None, way: dict, mark: str = "") -> list[str]:
+    """A step as text, with what can come of it."""
+    chances: dict[str, float] = {}
+    for one in way["outcomes"]:
+        what = change(item, before, one["item"]) if before else have(item, one["item"])
+        chances[what] = chances.get(what, 0) + one["chance"]
+    if way["ruined"] > 0.0005:
+        chances["ruined"] = way["ruined"]
+    out = [f"{materials(way['move'])}: {price(way['move']['cost'])} now, {price(way['spend'])} to finish on average{mark}"]
+    return out + [f"  {odds(chance):>10}  {what}" for what, chance in sorted(chances.items(), key=lambda pair: -pair[1])]
+
+
+def report_step(item: str, before: dict | None, yours: dict) -> str:
+    """A step of the player's own, as text."""
+    if not yours["possible"]:
+        return f"Not possible. {yours['why']}."
+    out = report_way(item, before, yours)
+    if yours.get("unpriced"):
+        out.append(f"No price known for {', '.join(yours['unpriced'])}, so it isn't counted.")
+    return "\n".join(out)
+
+
 def report_next(item: str, answer: dict, most: int = 4) -> str:
     """What to do with one item, as text."""
-    out = [f"You have a {have(item, answer['have'])}."]
+    before = answer.get("have")
+    out = [f"You have a {have(item, before)}." if before else "You have a white base."]
     if answer["do"] == "done":
         return out[0] + " It's finished."
     if answer["do"] == "start_over":
         out.append(f"Start over with a new base, {price(answer['spend'])} from the finished item on average. Other ways:")
     for number, way in enumerate(answer["ways"][:most]):
         best = " (best)" if number == 0 and answer["do"] == "use" else ""
-        out.append(f"{materials(way['move'])}: {price(way['move']['cost'])} now, {price(way['spend'])} to finish on average{best}")
-        chances: dict[str, float] = {}
-        for one in way["outcomes"]:
-            what = change(item, answer["have"], one["item"])
-            chances[what] = chances.get(what, 0) + one["chance"]
-        if way["ruined"] > 0.0005:
-            chances["ruined"] = way["ruined"]
-        out += [f"  {odds(chance):>10}  {what}" for what, chance in sorted(chances.items(), key=lambda pair: -pair[1])]
+        out += report_way(item, before, way, best)
     return "\n".join(out)

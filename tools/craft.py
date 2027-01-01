@@ -6,8 +6,11 @@
     python tools/craft.py read ring.txt
     python tools/craft.py solve --from ring.txt "cold damage to attacks:2" "rarity suffix"
     python tools/craft.py next Rings "cold damage to attacks:2" "rarity suffix" --have 23:1 --have 14:3 --blue
+    python tools/craft.py step Rings "cold damage to attacks:2" --have 23:1 --use "Exalted Orb" --use "Omen of Dextral Exaltation"
+    python tools/craft.py materials Rings
 
 A wanted modifier is its number from "mods", or words from its text. ":2" accepts tier 2 or better.
+"step" tries a step of your own: whether it's possible, and what it gives.
 --json prints the solver's whole answer.
 ring.txt is an item copied in the game with Ctrl+Alt+C. "-" reads it from the keyboard or a pipe.
 """
@@ -37,7 +40,7 @@ def read(name: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("items", "mods", "read", "solve", "next"))
+    parser.add_argument("command", choices=("items", "mods", "read", "solve", "next", "step", "materials"))
     parser.add_argument("item", nargs="?")
     parser.add_argument("want", nargs="*")
     parser.add_argument("--from", dest="start", metavar="FILE", help="plan from an item copied in the game")
@@ -47,6 +50,10 @@ def main() -> int:
     parser.add_argument("--without", action="append", default=[], metavar="MATERIAL", help="never use this material")
     parser.add_argument("--price", action="append", default=[], metavar="MATERIAL=EX")
     parser.add_argument("--have", action="append", default=[], metavar="MOD:TIER[:fractured|desecrated|crafted]", help="a modifier on your item")
+    parser.add_argument("--use", action="append", default=[], metavar="MATERIAL", help="what your own step uses")
+    parser.add_argument("--on", default="", metavar="BASE", help='the base, if it has rules of its own, such as "Dusk Ring"')
+    parser.add_argument("--rune", action="append", default=[], choices=crafting.RUNES, help="a rune the plan may use")
+    parser.add_argument("--white", action="store_true", help="your item is white")
     parser.add_argument("--blue", action="store_true", help="your item is blue")
     parser.add_argument("--json", action="store_true")
     o = parser.parse_args()
@@ -68,9 +75,15 @@ def main() -> int:
                 kind = "desecrated" if mod.get("desecrated") else "essence or alloy" if mod.get("only") else f"{len(mod['tiers'])} tiers, {best[3]}"
                 print(f"{index:3}  {'suffix' if mod['side'] else 'prefix'}  {crafting.one_line(best[1])}  ({kind})")
             return 0
+        if o.command == "materials":
+            print("\n".join(crafting.materials_for(item)))
+            return 0
+        request = crafting.start_from(mine) if mine else {"level": 82} | crafting.base_rules(o.on)
+        request |= {"level": o.level} if o.level else {}
+        request["runes"] = sorted({*request.get("runes", []), *o.rune})
         with crafting.Engine() as engine:
-            plan = engine.ask(cmd="solve", item=item, want=o.want, level=o.level or (mine["level"] if mine else 82), base=o.base, effort=o.effort, without=o.without,
-                              prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)}, **(crafting.start_from(mine) if mine else {}))
+            plan = engine.ask(cmd="solve", item=item, want=o.want, base=o.base, effort=o.effort, without=o.without,
+                              prices={name: float(ex) for name, _, ex in (p.rpartition("=") for p in o.price)}, **request)
             if o.command == "solve":
                 print(json.dumps(plan) if o.json else crafting.report(plan))
                 return 0
@@ -78,7 +91,14 @@ def main() -> int:
             for text in o.have:
                 mod, tier, *marks = text.split(":")
                 mods.append({"mod": int(mod), "tier": int(tier)} | dict.fromkeys(marks, True))
-            answer = engine.ask(cmd="next", rare=mine["rarity"] == "Rare" if mine else not o.blue, mods=mods)
+            here = {"fresh": True} if o.white or mine and mine["rarity"] == "Normal" else \
+                {"rare": mine["rarity"] == "Rare" if mine else not o.blue, "mods": mods, "runes": mine["runes"] if mine else []}
+            if o.command == "step":
+                yours = crafting.check_step(engine, item, o.use, **here)
+                before = None if "fresh" in here else engine.ask(cmd="next", ways=1, **here)["have"]
+                print(json.dumps(yours) if o.json else crafting.report_step(item, before, yours))
+                return 0
+            answer = engine.ask(cmd="next", **here)
             print(json.dumps(answer) if o.json else crafting.report_next(item, answer))
     except crafting.CraftError as error:
         print(error, file=sys.stderr)

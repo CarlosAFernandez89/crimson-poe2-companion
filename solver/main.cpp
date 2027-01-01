@@ -95,21 +95,28 @@ static Request readRequest(const Json& data, const Json& j) {
     for (auto& [name, p] : j["prices"].map) q.prices[name] = p.num();
     for (auto& name : j["without"].list) q.prices.erase(name.str());
     for (auto& w : j["want"].list) q.targets.push_back(w.kind == Json::List ? Target{(int)w.list[0].num(), (int)w.list[1].num() - 1} : findMod(q.item, w.kind == Json::Number ? number(w.num()) : w.str()));
+    // What this base can never roll
+    for (auto& index : j["never"].list) for (auto& t : q.item.mods.at((size_t)index.num()).tiers) t.weight = 0;
     if (q.targets.empty() || q.targets.size() > MAX_TARGETS) throw std::runtime_error("Pick 1 to 6 modifiers");
     std::stable_sort(q.targets.begin(), q.targets.end(), [&](auto& a, auto& b) { return q.item.mods.at(a.mod).side < q.item.mods.at(b.mod).side; });
-    int sides[2] = {}, most = q.item.cap ? q.item.cap : 1;
+    for (int s : {0, 1}) q.limits[s] = (int)std::clamp(j["limits"].list.size() == 2 ? j["limits"].list[s].num() : 0., -2., 2.);
+    for (auto& name : j["runes"].list) for (int k : {0, 1}) if (name.str() == RUNES[k] && q.item.cap && q.item.kind != "jewel") q.runes |= 1 << k;
+    int sides[2] = {}, most[2];
+    for (int s : {0, 1}) most[s] = std::max(0, (q.item.cap ? q.item.cap : 1) + q.limits[s]) + (s && (q.runes & FOURTH_SUFFIX));
     for (size_t i = 0; i < q.targets.size(); i++) {
         auto& t = q.targets[i];
         auto& m = q.item.mods.at(t.mod);
         if (t.tier < 0 || t.tier >= (int)m.tiers.size()) throw std::runtime_error("There's no such tier of " + flat(m.tiers[0].text));
-        if (++sides[m.side] > most) throw std::runtime_error("This item can't have more than " + std::to_string(most) + (m.side ? " suffixes" : " prefixes"));
+        if (++sides[m.side] > most[m.side]) throw std::runtime_error("This item can't have more than " + std::to_string(most[m.side]) + (m.side ? " suffixes" : " prefixes"));
+        if (!m.only && !m.desecrated && !m.tiers[t.tier].weight && std::none_of(q.item.essences.begin(), q.item.essences.end(), [&](auto& e) { return e.mod == t.mod && e.tier <= t.tier; }))
+            throw std::runtime_error("This base can't roll " + flat(m.tiers[0].text));
         if (!m.only && m.tiers[t.tier].level > q.level) throw std::runtime_error(flat(m.tiers[t.tier].text) + " needs an item of level " + std::to_string(m.tiers[t.tier].level));
         for (size_t k = 0; k < i; k++) if (auto& o = q.item.mods[q.targets[k].mod]; o.family == m.family && o.side == m.side) throw std::runtime_error("An item can't have both " + flat(o.tiers[0].text) + " and " + flat(m.tiers[0].text));
     }
     int once[2] = {};
     for (auto& t : q.targets) { auto& m = q.item.mods[t.mod]; once[0] += m.desecrated; once[1] += m.only; }
     if (once[0] > 1) throw std::runtime_error("An item can only have one desecrated modifier");
-    if (once[1] > 1) throw std::runtime_error("An item can only have one modifier from an essence or alloy");
+    if (once[1] > (q.runes & SECOND_CRAFTED ? 2 : 1)) throw std::runtime_error(q.runes & SECOND_CRAFTED ? "An item can only have two modifiers from essences or alloys" : "An item can only have one modifier from an essence or alloy, or two with Astrid's Creativity");
     return q;
 }
 
@@ -124,7 +131,7 @@ static std::string materials(const Move& m) {
     return out.done();
 }
 static const char* kindName(Kind k) {
-    static const char* NAMES[] = {"augment", "regal", "essence", "annul", "annul_desecrated", "chaos", "exalt", "exalt_two", "bone", "bone_replace", "abyss_bone", "swap", "fracture", "forge"};
+    static const char* NAMES[] = {"augment", "regal", "essence", "annul", "annul_desecrated", "chaos", "exalt", "exalt_two", "bone", "bone_replace", "abyss_bone", "swap", "fracture", "forge", "alchemy", "socket"};
     return NAMES[(int)k];
 }
 static int goodMask(const State& s, int n) { int mask = 0; for (int i = 0; i < n; i++) mask |= (s.t[i] == 1) << i; return mask; }
@@ -143,13 +150,15 @@ static std::string describe(const Model& m, const State& s) {
     mark("fractured", s.fractured);
     mark("desecrated", s.desecrated);
     mark("crafted", s.crafted);
+    mark("second", s.second);
+    if (s.runes) { Out runes('['); for (int k : {0, 1}) if (s.runes >> k & 1) runes.raw(quote(RUNES[k])); out.put("runes", runes.done()); }
     return out.done();
 }
 static std::string describe(const Model& m, const Move& k) {
     Out out('{');
     out.str("kind", kindName(k.kind)).put("use", materials(k)).num("cost", k.cost);
     if (k.side >= 0) out.str("side", k.side ? "suffix" : "prefix");
-    if (k.target >= 0) out.num("gives", m.q.targets[k.target].mod);
+    if (k.target >= 0 && k.kind != Kind::Socket) out.num("gives", m.q.targets[k.target].mod);
     return out.done();
 }
 
@@ -228,10 +237,11 @@ static std::string stages(const Model& m, const Solver& v) {
 static State readState(const Json& j, const Model& m) {
     State s;
     auto target = [&](int mod) { for (int i = 0; i < m.n; i++) if (m.q.targets[i].mod == mod) return i; return -1; };
+    auto runes = [&](const Json& names) { for (auto& name : names.list) for (int k : {0, 1}) if (name.str() == RUNES[k] && (m.q.runes >> k & 1)) s.runes |= uint8_t(1 << k); };
     if (auto& h = j["have"]; h.kind == Json::Map) {
         s.rare = (bool)h["rare"];
         for (int value : {1, 2}) for (auto& g : h[value == 1 ? "good" : "low"].list) if (int t = target((int)g.num()); t >= 0) s.t[t] = (uint8_t)value;
-        for (int side : {0, 1}) if (h["junk"].list.size() == 2) s.junk[side] = (uint8_t)std::clamp(h["junk"].list[side].num(), 0., 3.);
+        for (int side : {0, 1}) if (h["junk"].list.size() == 2) s.junk[side] = (uint8_t)std::clamp(h["junk"].list[side].num(), 0., (double)m.most(side));
         auto mark = [&](const char* name) {
             auto& v = h[name];
             if (v.kind == Json::Text) return uint8_t(v.text == "suffix" ? 2 : 1);
@@ -240,9 +250,12 @@ static State readState(const Json& j, const Model& m) {
         s.fractured = mark("fractured");
         s.desecrated = mark("desecrated");
         s.crafted = mark("crafted");
+        s.second = mark("second");
+        runes(h["runes"]);
         return s;
     }
     s.rare = (bool)j["rare"];
+    runes(j["runes"]);
     for (auto& h : j["mods"].list) {
         int mod = (int)h["mod"].num(-1), tier = (int)h["tier"].num(1) - 1, side = h["side"].str() == "suffix", t = -1;
         if (mod >= 0) {
@@ -252,13 +265,13 @@ static State readState(const Json& j, const Model& m) {
             for (int i = 0; i < m.n && t < 0 && !has.desecrated; i++) if (auto& w = m.q.item.mods[m.q.targets[i].mod]; w.family == has.family && w.side == side) { t = i; tier = 999; }
         }
         uint8_t value = uint8_t(t >= 0 ? 3 + t : 1 + side);
-        if (t >= 0) s.t[t] = tier <= m.q.targets[t].tier ? 1 : 2; else if (++s.junk[side] > 3) throw std::runtime_error("That item has too many modifiers");
+        if (t >= 0) s.t[t] = tier <= m.q.targets[t].tier ? 1 : 2; else if (++s.junk[side] > m.most(side)) throw std::runtime_error("That item has too many modifiers");
         if (h["fractured"]) s.fractured = value;
         if (h["desecrated"]) s.desecrated = value;
-        if (h["crafted"]) s.crafted = value;
+        if (h["crafted"]) Model::craft(s, value);
     }
-    int room = s.rare ? m.cap : 1;
-    if (m.count(s, 0) > room || m.count(s, 1) > room) throw std::runtime_error("That item has too many modifiers");
+    if (s.second && !(s.runes & SECOND_CRAFTED)) throw std::runtime_error("That item has too many crafted modifiers");
+    if (m.count(s, 0) > m.room(s, 0) || m.count(s, 1) > m.room(s, 1)) throw std::runtime_error("That item has too many modifiers");
     return s;
 }
 
@@ -294,6 +307,7 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
     Simulator::Craft mine;
     if (v.given) {
         mine.rare = given.rare;
+        mine.runes = given.runes;
         for (auto& h : j["from"]["mods"].list) {
             int mod = (int)h["mod"].num(-1);
             mine.has.push_back({mod, (int)h["tier"].num(1) - 1, mod >= 0 ? m.q.item.mods.at(mod).side : h["side"].str() == "suffix", mod >= 0 ? sim.family[mod] : 255, (bool)h["desecrated"], (bool)h["crafted"], (bool)h["fractured"]});
@@ -337,7 +351,9 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
         outlook(from, v, v.find(given));
         out.put("from", from.done());
     }
+    if (solver->given) solver->also.push_back(given);
     solver->given = nullptr;
+    solver->stop = nullptr;
     session.solver = std::move(solver);
     session.model = std::move(model);
     return out.done();
@@ -355,14 +371,125 @@ static std::string outcomes(const Model& m, const Solver& v, std::vector<std::pa
     return all.done();
 }
 
+// A step the player thinks up: whether the game allows it, and if so what it does.
+struct Own { std::string why; std::vector<std::pair<Move, Dist>> can; std::vector<std::string> unpriced; };
+static Own ownStep(Model& m, const State* s, const Json& item, std::vector<std::string> names) {
+    Own own;
+    Dist tmp;
+    try {
+        auto step = m.step(std::move(names));
+        own.unpriced = step.unpriced;
+        if (!s) {
+            own.why = "A white item needs an Orb of Transmutation or an Orb of Alchemy first";
+            for (auto& start : m.starts) if (start.name == step.start) {
+                Move k{.kind = Kind::Alchemy, .cost = start.cost + m.q.base, .effort = 2 * m.q.effort, .materials = {{start.name, 1}}};
+                own.why.clear();
+                own.can.push_back({k, start.d});
+            }
+            return own;
+        }
+        if (step.moves.empty()) own.why = "Only works on a white item";
+        for (auto& k : step.moves) {
+            auto why = m.why(*s, k);
+            // An essence can also clash with an unwanted modifier, which only the item itself shows
+            if (why.empty() && (k.kind == Kind::Swap || k.kind == Kind::UpgradeEssence)) for (auto& e : m.q.item.essences) if (e.name == k.materials[0].first) for (auto& h : item["mods"].list)
+                if (int mod = (int)h["mod"].num(-1); mod >= 0 && m.q.item.mods.at(mod).side == m.q.item.mods[e.mod].side && m.q.item.mods[mod].family == m.q.item.mods[e.mod].family) why = "The item already has a modifier of the kind this gives";
+            State x = *s;
+            if (why.empty() && step.whittle) {
+                // The modifier with the lowest level goes, so the item has to say which ones it has
+                const Json* lowest = nullptr;
+                int least = 999;
+                for (auto& h : item["mods"].list) {
+                    int mod = (int)h["mod"].num(-1);
+                    if (mod < 0) { lowest = nullptr; least = -1; break; }
+                    if (auto& has = m.q.item.mods.at(mod); !h["fractured"] && (k.side < 0 || has.side == k.side)) if (int level = has.tiers.at((size_t)h["tier"].num(1) - 1).level; level < least) { least = level; lowest = &h; }
+                }
+                if (!lowest) why = "Omen of Whittling removes the modifier with the lowest level. Import the item, so the planner knows which one that is";
+                else {
+                    std::string rest;
+                    for (auto& h : item["mods"].list) if (&h != lowest) {
+                        Out one('{');
+                        one.num("mod", h["mod"].num()).num("tier", h["tier"].num(1));
+                        for (const char* mark : {"fractured", "desecrated", "crafted"}) if (h[mark]) one.put(mark, "true");
+                        rest += (rest.empty() ? "" : ",") + one.done();
+                    }
+                    x = readState(Json::parse("{\"rare\":true,\"mods\":[" + rest + "]}"), m);
+                    x.runes = s->runes;
+                }
+            }
+            if (!why.empty()) { if (own.why.empty() || own.why == "There's no modifier to remove") own.why = why; continue; }
+            Dist out;
+            if (step.whittle) m.add(x, m.pools[k.pool], -1, 1, out);
+            else if (!m.apply(x, k, out, tmp, false)) { if (own.why.empty()) own.why = "Nothing could come of this on that item"; continue; }
+            own.can.push_back({k, std::move(out)});
+        }
+        if (!own.can.empty()) own.why.clear();
+    } catch (std::runtime_error& e) { own.why = e.what(); }
+    return own;
+}
+static std::string ownAnswer(Session& session, const State* s, const Json& item, const std::vector<std::string>& names, std::atomic<bool>* stop) {
+    auto& m = *session.model;
+    Own own = ownStep(m, s, item, names);
+    Out out('{');
+    if (own.can.empty()) return out.put("possible", "false").str("why", own.why).done();
+    // It can lead to items the plan never would. Those are worked out now.
+    std::vector<State> missing;
+    for (auto& [k, d] : own.can) for (auto& o : d) if (session.solver->find(o.s) < 0) missing.push_back(o.s);
+    if (!missing.empty()) {
+        auto more = std::make_unique<Solver>(m, session.solver->threads);
+        more->stop = stop;
+        more->also = session.solver->also;
+        more->also.insert(more->also.end(), missing.begin(), missing.end());
+        more->explore();
+        more->solve();
+        more->count();
+        more->priceOnly();
+        session.solver = std::move(more);
+    }
+    auto& v = *session.solver;
+    double least = 1e300;
+    std::string best;
+    for (auto& [k, d] : own.can) {
+        double sum = 0, left = k.cost + k.effort, spend = k.cost;
+        std::vector<std::pair<double, int64_t>> list;
+        for (auto& o : d) { auto at = v.find(o.s); list.push_back({o.p, at}); sum += o.p; left += o.p * v.value[at]; spend += o.p * v.spend[at]; }
+        double ruined = sum > 1 - 1e-9 ? 0 : 1 - sum;
+        left += ruined * v.fresh;
+        spend += ruined * v.freshSpend;
+        if (left >= least) continue;
+        least = left;
+        Out one('{');
+        one.put("possible", "true").put("move", describe(m, k)).num("left", left).num("spend", spend).num("ruined", ruined).put("outcomes", outcomes(m, v, std::move(list)));
+        if (!own.unpriced.empty()) { Out no('['); for (auto& name : own.unpriced) no.raw(quote(name)); one.put("unpriced", no.done()); }
+        best = one.done();
+    }
+    return best;
+}
+
 // Every way on from an item, the cheapest first: what it costs, what can come of it, and what
 // finishing costs on average if it's used now and the best ways after that.
-static std::string nextMove(const Json& j, const Session& session) {
+static std::string nextMove(const Json& j, Session& session, std::atomic<bool>* stop) {
     if (!session.solver) throw std::runtime_error("Solve a craft first");
     auto& m = *session.model;
-    auto& v = *session.solver;
     Out out('{'), ways('[');
     out.put("ok", "true");
+    State s;
+    if (!j["fresh"]) s = readState(j, m);
+    // The player's own step first: it may have to work out more items
+    if (auto& use = j["use"]; use.kind == Json::List) {
+        std::vector<std::string> names;
+        for (auto& name : use.list) names.push_back(name.str());
+        out.put("yours", ownAnswer(session, j["fresh"] ? nullptr : &s, j, names, stop));
+    } else if (use) {  // "all": every step there is
+        Out all('[');
+        for (auto& names : m.steps()) {
+            Out set('['), one('{');
+            for (auto& name : names) set.raw(quote(name));
+            all.raw(one.put("use", set.done()).put("yours", ownAnswer(session, j["fresh"] ? nullptr : &s, j, names, stop)).done());
+        }
+        out.put("yours", all.done());
+    }
+    auto& v = *session.solver;
     size_t most = (size_t)std::clamp(j["ways"].num(12), 1., 255.);
     if (j["fresh"]) {  // a white base
         out.str("do", "use").num("left", v.fresh).num("spend", v.freshSpend);
@@ -384,7 +511,6 @@ static std::string nextMove(const Json& j, const Session& session) {
         }
         return out.put("ways", ways.done()).done();
     }
-    State s = readState(j, m);
     out.put("have", describe(m, s));
     auto at = v.find(s);
     if (m.done(s)) { out.str("do", "done").num("left", 0).num("spend", 0).num("finish", 1); return out.put("ways", ways.done()).done(); }
@@ -436,9 +562,13 @@ int main(int argc, char** argv) {
             if (cmd == "quit") { finish(true); return 0; }
             if (cmd == "stop") { finish(true); say("{" + id + "\"ok\":true}"); continue; }
             finish(cmd == "solve");  // a new craft replaces the one that's being worked on
-            if (cmd == "next") say("{" + id + nextMove(*j, session).substr(1));
-            else if (cmd == "solve") worker = std::thread([&, j, id] {
-                try { say("{" + id + solve(data, *j, session, &stop).substr(1)); }
+            if (cmd == "steps") {
+                if (!session.model) throw std::runtime_error("Solve a craft first");
+                Out all('[');
+                for (auto& names : session.model->steps()) { Out one('['); for (auto& name : names) one.raw(quote(name)); all.raw(one.done()); }
+                say("{" + id + "\"ok\":true,\"steps\":" + all.done() + "}");
+            } else if (cmd == "solve" || cmd == "next") worker = std::thread([&, j, id, cmd] {
+                try { say("{" + id + (cmd == "next" ? nextMove(*j, session, &stop) : solve(data, *j, session, &stop)).substr(1)); }
                 catch (Cancelled&) { failed(id, "stopped"); }
                 catch (std::exception& e) { failed(id, e.what()); }
             });

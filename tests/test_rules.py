@@ -1,0 +1,198 @@
+"""The list of everything that changes how crafting works, and the planner keeping to it."""
+
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from poe2_companion import crafting  # noqa: E402
+
+RING = """Item Class: Rings
+Rarity: {rarity}
+{name}
+--------
+Item Level: 82
+--------
+{implicit} (implicit)
+--------
+{mods}
+"""
+SUFFIXES = ["+(41-45)% to Fire Resistance", "+(41-45)% to Cold Resistance", "+(41-45)% to Lightning Resistance", "+(31-33) to Dexterity"]
+
+
+def ring(name: str, implicit: str, *mods: str, rarity: str = "Rare") -> dict:
+    return crafting.read_item(RING.format(name=f"Foe Loop\n{name}" if rarity == "Rare" else name, rarity=rarity, implicit=implicit, mods="\n".join(mods)))
+
+
+class TheList(unittest.TestCase):
+    def test_nothing_new_is_left_unread(self):
+        """A material or line the list doesn't know needs a look: see tools/build_craft_rules.py."""
+        rules, data = crafting.rules(), crafting.load()
+        self.assertEqual([name for name, row in rules["materials"].items() if row["status"] == "new"], [])
+        self.assertEqual([row["line"] for row in rules["lines"] if row["status"] == "new"], [])
+        self.assertEqual([name for name in data["prices"] if name not in rules["materials"]], [])
+        for row in rules["materials"].values():
+            self.assertTrue(row["tags"] or row["status"] == "other")
+            self.assertTrue(row["status"] == "works" or row["why"])
+
+    def test_every_base_with_its_own_limits_is_listed(self):
+        bases = json.loads((crafting.DATA.parent / "extras.json").read_text("utf-8"))["bases"]
+        odd = {name: crafting.limits_of(lines) for rows in bases.values() for name, _, _, lines in rows if "allowed" in "".join(lines)}
+        self.assertGreater(len(odd), 10)
+        self.assertEqual(odd, {name: base["limits"] for name, base in crafting.rules()["bases"].items() if "limits" in base})
+
+    def test_tags_and_the_solver_agree(self):
+        """Searching the tags finds exactly the materials the solver can use, for every item type."""
+        items = crafting.load()["items"]
+        with crafting.Engine() as engine:
+            for page, item in items.items():
+                first = next(at for at, mod in enumerate(item["mods"]) if not mod.get("desecrated") and not mod.get("only"))
+                used = set()
+                for level in (82, 60):
+                    engine.ask(cmd="solve", item=page, want=[[first, len(item["mods"][first]["tiers"])]], level=level, runs=1, runes=list(crafting.RUNES))
+                    used |= {name for step in engine.ask(cmd="steps")["steps"] for name in step}
+                self.assertEqual(used, set(crafting.materials_for(page)), page)
+
+    def test_it_says_why_a_material_cannot_be_used(self):
+        for name, page, why in (
+            ("Preserved Rib", "Rings", "doesn't work on Rings"), ("Vaal Orb", "Rings", "corrupts"), ("Divine Orb", "Rings", "only rolls the numbers"),
+            ("Exlted Orb", "Rings", "no crafting material"), ("Ire of Aldur", "Wands", "doesn't follow yet"), ("Flesh Catalyst", "Belts", "doesn't work on"),
+        ):  # fmt: skip
+            self.assertIn(why, crafting.why_not([name], page))
+        self.assertEqual(crafting.why_not(["Exalted Orb", "Omen of Sinistral Exaltation"], "Rings"), "")
+
+
+class Limits(unittest.TestCase):
+    def setUp(self):
+        self.engine = crafting.Engine()
+        self.addCleanup(self.engine.close)
+
+    def solve(self, **request) -> dict:
+        plan = self.engine.ask(cmd="solve", runs=20000, seconds=10, **request)
+        self.assertEqual(plan["simulated"]["lost"], 0)
+        self.assertAlmostEqual(plan["simulated"]["mean"], plan["cost"], delta=plan["cost"] * 0.07)
+        return plan
+
+    def test_bases_that_change_how_many_modifiers_fit(self):
+        self.solve(item="Rings", want=["14:3", "9:4"], **crafting.base_rules("Dusk Ring"))
+        blue = self.engine.ask(cmd="next", rare=False, mods=[{"side": "prefix"}])
+        self.assertTrue(any(way["move"]["kind"] == "augment" and any(one["item"]["junk"] == [2, 0] for one in way["outcomes"]) for way in blue["ways"]))
+        want = ["14:3", "9:4", "12:4", "13:4"]
+        with self.assertRaisesRegex(crafting.CraftError, "more than 3 prefixes"):
+            self.engine.ask(cmd="solve", item="Rings", want=want)
+        self.solve(item="Rings", want=want, **crafting.base_rules("Dusk Ring"))
+        with self.assertRaisesRegex(crafting.CraftError, "more than 1 suffixes"):
+            self.engine.ask(cmd="solve", item="Rings", want=["4:4", "5:4"], **crafting.base_rules("Penumbra Ring"))
+
+    def test_more_quality_helps_a_catalyst(self):
+        self.assertEqual(crafting.base_rules("Breach Ring")["boost"], 7.4)
+        want = ["14:1", "9:1", "10:1"]
+        gold, breach = (self.solve(item="Rings", want=want, **crafting.base_rules(name)) for name in ("Gold Ring", "Breach Ring"))
+        self.assertIn("Omen of Catalysing Exaltation", [name for name, _, _ in gold["materials"]])
+        self.assertLess(breach["cost"], gold["cost"])
+
+    def test_runes(self):
+        want = [[1, 5], [2, 5], [3, 5], [0, 5]]
+        with self.assertRaisesRegex(crafting.CraftError, "more than 3 suffixes"):
+            self.engine.ask(cmd="solve", item="Boots_dex", want=want)
+        plan = self.solve(item="Boots_dex", want=want, runes=["Serle's Triumph"])
+        self.assertGreaterEqual(next(uses for name, uses, _ in plan["materials"] if name == "Serle's Triumph"), 1)
+
+    def test_a_second_crafted_modifier(self):
+        mods = crafting.load()["items"]["Rings"]["mods"]
+        only = [at for at, mod in enumerate(mods) if mod.get("only")]
+        pair = next([a, b] for a in only for b in only if a < b and mods[a]["family"] != mods[b]["family"] and mods[a]["tiers"][0][0] <= 82 and mods[b]["tiers"][0][0] <= 82)
+        want = [[at, len(mods[at]["tiers"])] for at in pair]
+        with self.assertRaisesRegex(crafting.CraftError, "Astrid's Creativity"):
+            self.engine.ask(cmd="solve", item="Rings", want=want)
+        self.solve(item="Rings", want=want, runes=["Astrid's Creativity"])
+
+    def test_a_base_that_cannot_roll_everything(self):
+        rules = crafting.base_rules("Ashen Staff")
+        mods = crafting.load()["items"]["Staves"]["mods"]
+        self.assertIn("Cold Spell", mods[rules["never"][1]]["tiers"][0][1] + mods[rules["never"][0]]["tiers"][0][1])
+        with self.assertRaisesRegex(crafting.CraftError, "This base can't roll"):
+            self.engine.ask(cmd="solve", item="Staves", want=[[rules["never"][0], 1]], **rules)
+
+
+class Reading(unittest.TestCase):
+    def test_limits_come_from_the_item(self):
+        dusk = ring("Dusk Ring", "+1 Prefix Modifier allowed\n-1 Suffix Modifier allowed", "+42% to Fire Resistance")
+        self.assertEqual(dusk["limits"], [1, -1])
+        self.assertEqual(crafting.start_from(dusk)["limits"], [1, -1])
+
+    def test_runes_come_from_the_item(self):
+        socketed = ring("Gold Ring", "+1 Suffix Modifier allowed (rune)\n15% increased Rarity of Items found", *(re.sub(r"\((\d+)-\d+\)", r"\1", line) for line in SUFFIXES))
+        self.assertEqual((socketed["limits"], socketed["runes"]), ([0, 0], ["Serle's Triumph"]))
+        self.assertEqual(len(socketed["mods"]), 4)
+        with crafting.Engine() as engine:
+            plan = engine.ask(cmd="solve", item="Rings", want=["4:5", "5:5"], runs=200, **crafting.start_from(socketed))
+            self.assertEqual(plan["from"]["have"]["runes"], ["Serle's Triumph"])
+            self.assertEqual(plan["from"]["have"]["junk"], [0, 2])
+
+    def test_it_says_what_it_cannot_plan(self):
+        for name, line, why in (
+            ("Gold Ring", "Can roll Soul modifiers", "more modifiers"),
+            ("Gold Ring", "Bears the Mark of the Abyssal Lord", "Mark of the Abyssal Lord"), ("Time-Lost Ruby", "", "doesn't know how to craft"),
+        ):  # fmt: skip
+            with self.assertRaisesRegex(crafting.CraftError, why):
+                ring(name, line, "+42% to Fire Resistance")
+        mail = RING.format(name="Foe Shell\nGrasping Mail", rarity="Rare", implicit="Can roll Ring Modifiers", mods="+42% to Fire Resistance")
+        with self.assertRaisesRegex(crafting.CraftError, "ring modifiers"):
+            crafting.read_item(mail.replace("Class: Rings", "Class: Body Armours").replace("Item Level", "Armour: 300\nEvasion Rating: 200\n--------\nItem Level"))
+
+
+class YourOwnStep(unittest.TestCase):
+    def setUp(self):
+        self.engine = crafting.Engine()
+        self.addCleanup(self.engine.close)
+        self.engine.ask(cmd="solve", item="Boots_dex", want=["12:2", "5:3", "1:3"], runs=10)
+
+    def step(self, *use: str, **item) -> dict:
+        return crafting.check_step(self.engine, "Boots_dex", list(use), **item)
+
+    def test_it_matches_the_plan(self):
+        """A step the planner also lists comes out the same."""
+        for here in ({"rare": False, "mods": [{"mod": 12, "tier": 1}]}, {"rare": True, "mods": [{"mod": 12, "tier": 1}, {"side": "suffix"}, {"side": "prefix"}]}):
+            for way in self.engine.ask(cmd="next", ways=40, **here)["ways"]:
+                use = [name for name, _ in way["move"]["use"]]
+                mine = self.step(*use, **here)
+                self.assertTrue(mine["possible"], use)
+                self.assertLessEqual(mine["left"], way["left"] * 1.001)
+                self.assertAlmostEqual(sum(one["chance"] for one in mine["outcomes"]) + mine["ruined"], 1, places=4)
+
+    def test_it_says_why_not(self):
+        blue = {"rare": False, "mods": [{"mod": 12, "tier": 1}]}
+        full = {"rare": True, "mods": [{"side": "prefix"}] * 3 + [{"side": "suffix"}] * 3}
+        for use, item, why in (
+            (["Exalted Orb"], blue, "rare"), (["Regal Orb"], full, "blue"), (["Exalted Orb"], full, "full"), (["Exalted Orb"], {"fresh": True}, "white"),
+            (["Omen of Whittling"], full, "do nothing alone"), (["Exalted Orb", "Omen of Whittling"], full, "does nothing with"),
+            (["Exalted Orb", "Chaos Orb"], full, "one at a time"), (["Preserved Collarbone"], full, "doesn't work on Boots"),
+            (["Orb of Annulment", "Omen of Light"], full, "desecrated"),
+        ):  # fmt: skip
+            mine = self.step(*use, **item)
+            self.assertFalse(mine["possible"], use)
+            self.assertIn(why, mine["why"])
+            self.assertIn("Not possible", crafting.report_step("Boots_dex", None, mine))
+
+    def test_steps_the_plan_would_never_take(self):
+        mine = self.step("Orb of Alchemy", rare=False, mods=[{"mod": 12, "tier": 1}])
+        self.assertTrue(mine["possible"])
+        for one in mine["outcomes"]:
+            self.assertTrue(one["item"]["rare"])
+            self.assertEqual(len(one["item"]["good"]) + len(one["item"]["low"]) + sum(one["item"]["junk"]), 4)
+        lost = self.step("Orb of Annulment", rare=True, mods=[{"mod": 12, "tier": 1}, {"mod": 5, "tier": 1}, {"mod": 1, "tier": 1, "fractured": True}])
+        self.assertEqual(sorted((one["item"]["good"], round(one["chance"], 4)) for one in lost["outcomes"]), [([5, 1], 0.5), ([12, 1], 0.5)])
+
+    def test_whittling_takes_the_lowest_modifier(self):
+        mods = [{"mod": 12, "tier": 1}, {"mod": 5, "tier": 1}, {"mod": 2, "tier": 8}]
+        mine = self.step("Chaos Orb", "Omen of Whittling", rare=True, mods=mods)
+        self.assertTrue(all({12, 5} <= set(one["item"]["good"]) for one in mine["outcomes"]))
+        self.assertIn("Import the item", self.step("Chaos Orb", "Omen of Whittling", rare=True, mods=[{"side": "prefix"}])["why"])
+
+
+if __name__ == "__main__":
+    unittest.main()

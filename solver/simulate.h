@@ -21,7 +21,7 @@ struct Simulator {
     std::vector<int> target;  // per modifier
 
     struct Has { int mod, tier, side, family; bool desecrated = false, crafted = false, fractured = false; };
-    struct Craft { bool rare = false; std::vector<Has> has; };
+    struct Craft { bool rare = false; std::vector<Has> has; int runes = 0; };
 
     explicit Simulator(const Solver& solver) : v(solver), m(solver.m) {
         auto& mods = m.q.item.mods;
@@ -44,21 +44,22 @@ struct Simulator {
     State state(const Craft& c) const {
         State s;
         s.rare = c.rare;
+        s.runes = (uint8_t)c.runes;
         for (auto& h : c.has) {
             int mark = 1 + h.side, t = h.mod >= 0 ? target[h.mod] : -1;
             if (t < 0) for (int i = 0; i < m.n; i++) if (h.mod >= 0 && !m.q.item.mods[h.mod].desecrated && family[m.q.targets[i].mod] == h.family) t = i;
             if (t >= 0 && !s.t[t]) { s.t[t] = good(h) ? 1 : 2; mark = 3 + t; } else s.junk[h.side]++;
             if (h.fractured) s.fractured = (uint8_t)mark;
             if (h.desecrated) s.desecrated = (uint8_t)mark;
-            if (h.crafted) s.crafted = (uint8_t)mark;
+            if (h.crafted) Model::craft(s, mark);
         }
         return s;
     }
+    int room(const Craft& c, int side) const { State s; s.rare = c.rare; s.runes = (uint8_t)c.runes; return m.room(s, side); }
     static int count(const Craft& c, int side) { int k = 0; for (auto& h : c.has) k += h.side == side; return k; }
 
     bool pick(const Craft& c, int pool, int side, Random& r, Has& out, const std::vector<Has>* offered = nullptr) const {
-        int room = c.rare ? m.cap : 1;
-        bool open[2] = {(side != 1) && count(c, 0) < room, (side != 0) && count(c, 1) < room};
+        bool open[2] = {(side != 1) && count(c, 0) < room(c, 0), (side != 0) && count(c, 1) < room(c, 1)};
         uint64_t taken[4] = {};
         auto take = [&](int f) { taken[f >> 6 & 3] |= 1ull << (f & 63); };
         for (auto& h : c.has) take(h.family);
@@ -122,6 +123,8 @@ struct Simulator {
             case Kind::Augment: add(c, k.pool, -1, r); break;
             case Kind::Regal: c.rare = true; add(c, k.pool, -1, r); break;
             case Kind::UpgradeEssence: c.rare = true; essence(k.target, m.sides[k.target]); break;
+            case Kind::Socket: c.runes |= k.target; break;
+            case Kind::Alchemy: c = {true, {}, c.runes}; for (int i = 0; i < 4; i++) add(c, k.pool, -1, r); break;
             case Kind::Annul: remove(c, side, r); break;
             case Kind::AnnulDesecrated: std::erase_if(c.has, [](const Has& h) { return h.desecrated; }); break;
             case Kind::Chaos: remove(c, side, r); add(c, k.pool, -1, r); break;
@@ -129,7 +132,7 @@ struct Simulator {
             case Kind::ExaltTwo: add(c, k.pool, side, r); add(c, k.pool, side, r); break;
             case Kind::AbyssBone: case Kind::BoneReplace: remove(c, side, r); side = -1; [[fallthrough]];
             case Kind::Bone: {
-                if (side < 0) { bool a = count(c, 0) < m.cap, b = count(c, 1) < m.cap; side = a && b ? r.below(2) : a ? 0 : 1; }
+                if (side < 0) { bool a = count(c, 0) < room(c, 0), b = count(c, 1) < room(c, 1); side = a && b ? r.below(2) : a ? 0 : 1; }
                 reveal(c, k.pool, side, k.echo, k.lich, r);
                 break;
             }
@@ -160,7 +163,7 @@ struct Simulator {
         }
         // A fractured modifier of a wanted kind that's too weak can never be replaced
         State s = state(c);
-        return !(s.fractured >= 3 && s.t[s.fractured - 3] == 2) && !(s.fractured > 0 && s.fractured < 3 && m.wanted[s.fractured - 1] >= m.cap);
+        return !(s.fractured >= 3 && s.t[s.fractured - 3] == 2) && !(s.fractured > 0 && s.fractured < 3 && m.wanted[s.fractured - 1] >= m.most(s.fractured - 1));
     }
 
     struct Run { double currency = 0, clicks = 0, bases = 0; bool finished = false; };

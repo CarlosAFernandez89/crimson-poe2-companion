@@ -33,12 +33,20 @@ Answers carry the request's `id`.
   `"from":{"rare":true,"mods":[{"mod":14,"tier":1,"fractured":true},{"side":"prefix"}]}` plans from an
   item you already have. The costs are then from that item, and `from` in the answer says what it's worth.
   `crafting.read_item()` makes this from the text the game copies.
+  `"limits":[1,-1]` is an item with one more prefix and one less suffix, `never` lists modifiers its
+  base can't roll, and `"runes":["Serle's Triumph","Astrid's Creativity"]` lets the plan socket those
+  for a fourth suffix or a second crafted modifier. `boost` and `catalysts` are for bases with more
+  quality. `crafting.base_rules()` gives all of these for a base.
 - `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
   lists every way on from that item in the last solved craft, the cheapest first: its cost, each
   outcome with its chance, and `left`, what finishing costs on average if you use it now. `left` counts your clicks too (`effort`) and
   decides the order; `spend` is the same plan in currency alone.
   `"have"` takes an item the way answers describe it, so an outcome can be asked about next.
   `"fresh":true` asks about a white base, and `"ways"` limits the list (12).
+  `"use":["Exalted Orb","Omen of Dextral Exaltation"]` tries a step of your own. `yours` in the answer
+  has its outcomes like the others, or `"possible":false` and `why`. Items the plan never leads to
+  are worked out then. `"use":"all"` answers for every step there is.
+- `{"cmd":"steps"}` lists every set of materials that makes a step on the solved item, the main one first.
 - `{"cmd":"stop"}` stops solving. A new `solve` does too.
 
 ## What it assumes
@@ -48,12 +56,18 @@ The rules are in `model.h`. These aren't certain:
 - Modifier weights are community estimates from poe2db, mostly from before 1.0. Where nobody has
   measured one, it's taken from similar items or guessed, and the answer says so (`borrowed`, `guessed`).
 - A bone offers one desecrated-only modifier for sure, and each other choice is one 8% of the time.
-- Full quality with an Omen of Catalysing Exaltation makes matching modifiers 5 times as likely,
-  and takes 20 catalysts.
+- Full quality with an Omen of Catalysing Exaltation makes matching modifiers 5 times as likely
+  (Craft of Exile's estimate, 20% for each 1% quality), and takes 20 catalysts.
 - A Forgemark gives one random modifier of the same side, not a choice of three.
 - Essence of the Abyss leaves its mark on a random side with room.
 - Unwanted modifiers are only counted, not told apart. The check does tell them apart. They agree
   within a few percent, 7% at worst in the crafts tried.
 
-Not modelled: Omen of Whittling, Hinekora's Lock, Bloodvials, Vaal Orbs, Putrefaction, and buying
+- Bases that allow more or fewer prefixes and suffixes do so for blue items too.
+
+[RULES.md](RULES.md) lists every material, item line and base that changes how crafting works, the
+items it's for, and whether the planner can use it. `tools/build_craft_rules.py` makes it, and
+`tests/test_rules.py` fails when something new isn't in it.
+
+The plan never uses Omen of Whittling, but your own step can. Not modelled: Hinekora's Lock, Bloodvials, Vaal Orbs, Putrefaction, and buying
 a half-finished item.

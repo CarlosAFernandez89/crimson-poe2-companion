@@ -25,6 +25,7 @@ CATALYSTS = {
 }
 # The same modifier, worded differently for 1 and for more.
 ONE_SERIES = {"AdditionalAmmo", "GrenadeCooldownUse"}
+RUNES = ("Serle's Triumph", "Astrid's Creativity")  # the ones that change how many modifiers fit
 # What each material is for, by the item it goes on.
 KINDS = {
     "jewellery": ("Collarbone", ("Vermilion Gold", "Auric Gold", "Eternal Gold")),
@@ -72,7 +73,7 @@ def main(weights_file: str, materials_file: str, game_file: str) -> None:
     game = json.loads(Path(game_file).read_text("utf-8"))
     tags = {mod["id"]: mod["tg"] for mod in game["mods"]}
     prices = {name: m["price_ex"] for name, m in materials.items()
-              if m.get("price_ex") and m["group"] in ("Currency", "Ritual", "Abyss", "Essences", "Verisium", "Breach", "Forgemarks")}
+              if m.get("price_ex") and (name in RUNES or m["group"] in ("Currency", "Ritual", "Abyss", "Essences", "Verisium", "Breach", "Forgemarks"))}
     items = {}
     for page, mods in weights["items"].items():
         group = kind(page)
