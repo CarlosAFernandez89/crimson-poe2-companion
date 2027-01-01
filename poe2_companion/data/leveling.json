@@ -2334,7 +2334,7 @@
      "reward": "+2 passive points",
      "permanent": "points",
      "short": "+2 passive points",
-     "how": "Put the Sacrificial Heart on the altar at the top right of the map, then stab it.",
+     "how": "Put the Sacrificial Heart on the altar at the top left of the map, then stab it.",
      "where": "Aggorat",
      "area": "G3_16"
     },
