@@ -121,6 +121,8 @@ class LevelingGuide(QObject):
     def _check(self) -> None:
         if not self.ready:
             return
+        if self.run.wait(time.time()):
+            self.keep()
         late = self.run.warnings(time.time())
         if late and self.settings.level_warn != "none" and not self.run.hunting:
             self.warn(late)
@@ -143,21 +145,21 @@ class LevelingGuide(QObject):
         """A reward the game doesn't log, from a zone that was left not long ago."""
         if self.settings.level_warn == "none":
             return None
-        recent = [step for step in self.run.due() if step.permanent == "other"
+        recent = [step for step in self.run.due() if not self.run.sure(step)
                   and int(step.key.partition(".")[0]) >= self.run.here - 9]  # fmt: skip
         return recent[-1] if recent else None
 
     def owed(self) -> list[know.Step]:
         if self.settings.level_warn == "none":
             return []
-        return [step for step in self.run.due() if step.permanent == "points"]
+        return [step for step in self.run.due() if self.run.sure(step)]
 
     def left(self) -> list[know.Step]:
         return self.run.left(self.settings.level_league, self.settings.level_extra == "color")
 
     def next_step(self) -> None:
         run = self.run
-        asked = [step for step in self.alarm if step.permanent != "points" and step.key not in run.done]
+        asked = [step for step in self.alarm if not run.sure(step) and step.key not in run.done]
         left = self.left()
         needed = [step for step in left if not run.spare(step)]
         question = self.question()
@@ -179,7 +181,7 @@ class LevelingGuide(QObject):
 
     def have_all(self, run: know.Run) -> None:
         for step in run.missing():
-            if step.permanent == "other":
+            if not run.sure(step):
                 run.tick(step.key)
         self.keep()
 
@@ -231,7 +233,13 @@ class LevelingOverlay(OnGame):
         run, settings = self.guide.run, self.settings
         section, sections = run.section, know.route()
         zone = section.levels.replace("\u2013", " to ")
-        self._head(section.title, f"Level {run.level}, zone {zone}" if zone else f"Level {run.level}",
+        if run.unsure:
+            self._head(know.area_name(run.area) or "Leveling guide", "")
+            self.column.addWidget(label("The game's log doesn't show how far you are. "
+                                        "The guide picks up at the next zone you enter.", "muted"))  # fmt: skip
+            return
+        level = f"Level {run.level}" if run.level_known else ""
+        self._head(section.title, ", ".join(filter(None, (level, f"zone {zone}" if zone else ""))).capitalize(),
                    "late" if run.under_leveled() else "small")  # fmt: skip
         self.column.addSpacing(px(6))
         act = [i for i, other in enumerate(sections) if other.act == section.act]
@@ -268,9 +276,9 @@ class LevelingOverlay(OnGame):
             self.column.addWidget(label(f"Did you get {question.short} in {question.where}?", "gold"))
         key = settings.next_key
         self.column.addWidget(label(f"{key} if you did" if question else f"{key} ticks the next step", "small"))
-        after = next((i for i in range(run.here + 1, len(sections)) if i not in run.closed), None)
-        if after is not None and not settings.level_all:
-            self.column.addWidget(label(f"Then: {sections[after].title}", "small"))
+        then = run.then()
+        if then and not settings.level_all:
+            self.column.addWidget(label(f"Then: {then.title}", "small"))
 
     def _add_step(self, run: know.Run, step: know.Step, now: bool) -> None:
         spare, done = run.spare(step), step.key in run.done
@@ -359,8 +367,8 @@ class LeftBehind(OnGame):
         about = self._about()
         places = list(dict.fromkeys(_zone(step) for step in about))
         where = places[0] if len(places) == 1 else f"{len(places)} zones"
-        sure = any(step.permanent == "points" for step in about)
-        asked = any(step.permanent == "other" for step in about)
+        sure = any(self.guide.run.sure(step) for step in about)
+        asked = any(step.permanent and not self.guide.run.sure(step) for step in about)
         what = "a reward" if sure else "ticking a reward" if asked else "an optional reward"
         self.column.addWidget(label(f"You left {where} without {what}", "alarm"))
         for step in about[:3]:
@@ -450,7 +458,7 @@ class LevelingPages:
         who.setCurrentIndex(max(0, who.findData(self.guide.viewed or journal.current)))
         who.activated.connect(lambda _index: self._view(who.currentData()))
         row.addWidget(who)
-        row.addWidget(label(f"Level {run.level}", "muted", wrap=False))
+        row.addWidget(label(f"Level {run.level}" if run.level_known else "", "muted", wrap=False))
         row.addStretch(1)
         row.addWidget(label("Alt leveling", wrap=False))
         row.addWidget(Switch("Alt leveling", run.alt, lambda on: self.guide.set_alt(run, on)))
@@ -511,8 +519,8 @@ class LevelingPages:
         run = self.guide.shown_run
         every = [step for step in know.steps().values() if step.permanent]
         missing = run.missing()
-        sure = [step for step in missing if step.permanent == "points"]
-        ask = [step for step in missing if step.permanent == "other"]
+        sure = [step for step in missing if run.sure(step)]
+        ask = [step for step in missing if not run.sure(step)]
         got = [step for step in every if step.key in run.done]
         later = [step for step in every if step.key not in run.done and step not in missing]
 
@@ -538,7 +546,9 @@ class LevelingPages:
                 self._add_missing(layout, run, step)
         if ask:
             layout.addWidget(label("Check these yourself", "strong"))
-            layout.addWidget(label("The game doesn't log these. Open your passive tree: the ring around your class "
+            early = any(step.permanent == "points" for step in ask)
+            why = "The log doesn't go back far enough to tell" if early else "The game doesn't log these"
+            layout.addWidget(label(f"{why}. Open your passive tree: the ring around your class "
                                    "portrait shows the bonuses you have.", "muted"))  # fmt: skip
             layout.addWidget(button(f"I have all {len(ask)} of these" if len(ask) > 1 else "I have it",
                                     lambda: self.guide.have_all(run)), 0, Qt.AlignmentFlag.AlignLeft)  # fmt: skip

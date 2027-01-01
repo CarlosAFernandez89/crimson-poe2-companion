@@ -3,6 +3,18 @@
 The app shows these notes with each update. A new version here and in
 `poe2_companion/__init__.py` makes GitHub build and publish it.
 
+## 0.9.1
+
+- The **leveling guide** follows you in any order. Each step now waits for its own event in the
+  game's log, so doing the Tomb of the Consort before the Mausoleum no longer ticks both.
+- "Take the waypoint and return" steps tick when you come back, and a short look at the next
+  zone no longer moves the guide ahead.
+- Going to town or turning back doesn't finish a zone, and zones you leave early keep their steps.
+- If the game's log was cleared, the guide picks up at the next zone you enter and asks about
+  earlier rewards instead of calling them missing.
+- Closing the app right after switching characters no longer mixes up their progress.
+- Act IV's islands, Act VI's dreams and Varric's battles count whenever you do them.
+
 ## 0.9.0
 
 - New **Breach** guide, next to Leveling, Ritual and Expedition. Pick what you farm, Catalysts
