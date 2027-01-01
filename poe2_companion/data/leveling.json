@@ -2344,7 +2344,7 @@
      "optional": true
     },
     {
-     "text": "Enter [b]The Black Chambers[/b] (top left or top right of map)",
+     "text": "Enter [b]The Black Chambers[/b] (top of map)",
      "on": {
       "enter": [
        "G3_17"
