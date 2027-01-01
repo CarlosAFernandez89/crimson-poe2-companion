@@ -35,7 +35,8 @@ Answers carry the request's `id`.
   `crafting.read_item()` makes this from the text the game copies.
 - `{"cmd":"next","rare":true,"mods":[{"mod":14,"tier":1},{"side":"prefix","desecrated":true}]}`
   lists every way on from that item in the last solved craft, the cheapest first: its cost, each
-  outcome with its chance, and `left`, what finishing costs on average if you use it now.
+  outcome with its chance, and `left`, what finishing costs on average if you use it now. `left` counts your clicks too (`effort`) and
+  decides the order; `spend` is the same plan in currency alone.
   `"have"` takes an item the way answers describe it, so an outcome can be asked about next.
   `"fresh":true` asks about a white base, and `"ways"` limits the list (12).
 - `{"cmd":"stop"}` stops solving. A new `solve` does too.

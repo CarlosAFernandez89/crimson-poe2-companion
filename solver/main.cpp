@@ -265,7 +265,7 @@ static State readState(const Json& j, const Model& m) {
 // The cost to finish, and what to do next, for an item in the table.
 static void outlook(Out& out, const Solver& v, int64_t at) {
     int k = at < 0 ? -1 : v.policy[at];
-    out.str("do", k == -2 ? "done" : k == -1 ? "start_over" : "use").num("left", k == -2 ? 0 : k == -1 ? v.fresh : v.value[at]).num("finish", k == -2 ? 1 : k == -1 ? 0 : 1 - v.fail[at]);
+    out.str("do", k == -2 ? "done" : k == -1 ? "start_over" : "use").num("left", k == -2 ? 0 : k == -1 ? v.fresh : v.value[at]).num("spend", k == -2 ? 0 : k == -1 ? v.freshSpend : v.spend[at]).num("finish", k == -2 ? 1 : k == -1 ? 0 : 1 - v.fail[at]);
 }
 static std::string solve(const Json& data, const Json& j, Session& session, std::atomic<bool>* stop) {
     auto model = std::make_unique<Model>(readRequest(data, j));
@@ -278,6 +278,7 @@ static std::string solve(const Json& data, const Json& j, Session& session, std:
     solver->explore();
     solver->solve();
     solver->count();
+    solver->priceOnly();
     auto& m = *model;
     auto& v = *solver;
     auto& first = m.starts[v.start];
@@ -364,7 +365,7 @@ static std::string nextMove(const Json& j, const Session& session) {
     out.put("ok", "true");
     size_t most = (size_t)std::clamp(j["ways"].num(12), 1., 255.);
     if (j["fresh"]) {  // a white base
-        out.str("do", "use").num("left", v.fresh).num("finish", 1 / v.bases);
+        out.str("do", "use").num("left", v.fresh).num("spend", v.freshSpend);
         std::vector<std::pair<double, size_t>> order;
         for (size_t i = 0; i < m.starts.size(); i++) {
             double x = m.q.base + m.starts[i].cost + 2 * m.q.effort;
@@ -375,9 +376,10 @@ static std::string nextMove(const Json& j, const Session& session) {
         for (auto& [x, i] : order) {
             auto& s = m.starts[i];
             std::vector<std::pair<double, int64_t>> list;
-            for (auto& o : s.d) list.push_back({o.p, v.find(o.s)});
+            double y = m.q.base + s.cost;
+            for (auto& o : s.d) { list.push_back({o.p, v.find(o.s)}); y += o.p * v.spend[list.back().second]; }
             Out one('{');
-            one.put("move", "{\"kind\":\"start\",\"use\":[[" + quote(s.name) + ",1]],\"cost\":" + number(s.cost + m.q.base) + "}").num("left", x).num("ruined", 0).put("outcomes", outcomes(m, v, std::move(list)));
+            one.put("move", "{\"kind\":\"start\",\"use\":[[" + quote(s.name) + ",1]],\"cost\":" + number(s.cost + m.q.base) + "}").num("left", x).num("spend", y).num("ruined", 0).put("outcomes", outcomes(m, v, std::move(list)));
             ways.raw(one.done());
         }
         return out.put("ways", ways.done()).done();
@@ -385,7 +387,7 @@ static std::string nextMove(const Json& j, const Session& session) {
     State s = readState(j, m);
     out.put("have", describe(m, s));
     auto at = v.find(s);
-    if (m.done(s)) { out.str("do", "done").num("left", 0).num("finish", 1); return out.put("ways", ways.done()).done(); }
+    if (m.done(s)) { out.str("do", "done").num("left", 0).num("spend", 0).num("finish", 1); return out.put("ways", ways.done()).done(); }
     outlook(out, v, at);
     if (at >= 0) {
         std::vector<std::pair<double, uint32_t>> order;
@@ -398,11 +400,11 @@ static std::string nextMove(const Json& j, const Session& session) {
             std::vector<std::pair<double, int64_t>> list;
             for (uint32_t o = v.outAt[k]; o < v.outAt[k + 1]; o++) list.push_back({v.chance[o], v.to[o]});
             Out one('{');
-            one.put("move", describe(m, m.moves[v.what[k]])).num("left", x).num("ruined", v.ruined[k]).put("outcomes", outcomes(m, v, std::move(list)));
+            one.put("move", describe(m, m.moves[v.what[k]])).num("left", x).num("spend", v.spending(k)).num("ruined", v.ruined[k]).put("outcomes", outcomes(m, v, std::move(list)));
             ways.raw(one.done());
         }
     }
-    return out.num("fresh", v.fresh).put("ways", ways.done()).done();
+    return out.num("fresh", v.fresh).num("fresh_spend", v.freshSpend).put("ways", ways.done()).done();
 }
 
 int main(int argc, char** argv) {

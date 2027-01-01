@@ -115,6 +115,9 @@ class Solver(unittest.TestCase):
         for way in blue["ways"]:
             self.assertGreaterEqual(way["left"], blue["left"] * 0.999)
             self.assertAlmostEqual(sum(one["chance"] for one in way["outcomes"]) + way["ruined"], 1, places=4)
+            self.assertLess(way["spend"], way["left"])
+        fresh = self.engine.ask(cmd="next", fresh=True)
+        self.assertAlmostEqual(fresh["ways"][0]["spend"], fresh["spend"], delta=fresh["spend"] * 1e-3)
         self.assertIn("(best)", crafting.report_next("Boots_dex", blue))
 
     def test_an_outcome_can_be_asked_about(self):
@@ -138,6 +141,7 @@ class Solver(unittest.TestCase):
         self.assertLess(plan["cost"], fresh["cost"])
         self.assertAlmostEqual(plan["simulated"]["mean"], plan["cost"], delta=plan["cost"] * 0.07)
         self.assertAlmostEqual(plan["with_effort"], fresh["with_effort"], delta=fresh["with_effort"] * 1e-3)
+        self.assertAlmostEqual(plan["from"]["spend"], plan["cost"], delta=plan["cost"] * 1e-3)
         self.assertIn("Your item", crafting.report(plan))
 
     def test_it_says_what_is_wrong(self):

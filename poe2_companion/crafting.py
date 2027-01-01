@@ -319,10 +319,10 @@ def report_next(item: str, answer: dict, most: int = 4) -> str:
     if answer["do"] == "done":
         return out[0] + " It's finished."
     if answer["do"] == "start_over":
-        out.append(f"Start over with a new base, {price(answer['left'])} from the finished item on average. Other ways:")
+        out.append(f"Start over with a new base, {price(answer['spend'])} from the finished item on average. Other ways:")
     for number, way in enumerate(answer["ways"][:most]):
         best = " (best)" if number == 0 and answer["do"] == "use" else ""
-        out.append(f"{materials(way['move'])}: {price(way['move']['cost'])} now, {price(way['left'])} to finish on average{best}")
+        out.append(f"{materials(way['move'])}: {price(way['move']['cost'])} now, {price(way['spend'])} to finish on average{best}")
         chances: dict[str, float] = {}
         for one in way["outcomes"]:
             what = change(item, answer["have"], one["item"])

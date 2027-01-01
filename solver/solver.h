@@ -327,6 +327,27 @@ struct Solver {
     // How often each item comes up per finished craft, and how many bases that takes.
     std::vector<double> visits;
     double bases = 0;
+    // The same plan's cost in currency alone, without what the clicks are worth
+    std::vector<double> spend;
+    double freshSpend = 0;
+    double spending(uint32_t k) const {
+        double v = m.moves[what[k]].cost + ruined[k] * freshSpend;
+        for (uint32_t o = outAt[k], e = outAt[k + 1]; o < e; o++) v += chance[o] * spend[to[o]];
+        return v;
+    }
+    void priceOnly() {
+        Chosen c = chosen();
+        for (size_t j = 0; j < c.item.size(); j++) c.cost[j] = m.moves[what[policy[c.item[j]]]].cost;
+        std::vector<double> x(c.item.size(), 0);
+        settle(c, c.cost, x, 1e-11);
+        spend.assign(n, 0);
+        for (size_t j = 0; j < c.item.size(); j++) spend[c.item[j]] = x[j];
+        double total = m.q.base + m.starts[start].cost, lose = 0;
+        for (auto& o : m.starts[start].d) { auto at = find(o.s); total += o.p * spend[at]; lose += o.p * fail[at]; }
+        freshSpend = total / (1 - lose);
+        for (size_t s = 0; s < n; s++) spend[s] += fail[s] * freshSpend;
+    }
+
     void count() {
         // What the plan can lead to
         std::vector<int32_t> local(n, -1);
